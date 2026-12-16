@@ -12,6 +12,7 @@ from .walk_workflow import RunRecord, RunStatus, Spec
 from .steps import steps
 from .tools import Card, tool_inputs
 from . import units
+from .expressions import is_expression, parse
 
 
 class Action(TextEnum):
@@ -48,15 +49,85 @@ def say(problem: BaseException) -> str:
     return str(problem.args[0]) if problem.args else type(problem).__name__
 
 
+def expression_end(text: str, start: int) -> int:
+    """The index after the } that closes the { at start, or -1 when the braces hold an object rather than one expression."""
+    depth, quote, i = 0, "", start
+    while i < len(text):
+        c = text[i]
+        if quote:
+            if c == "\\":
+                i += 1
+            elif c == quote:
+                quote = ""
+        elif c in "\"'":
+            quote = c
+        elif c in "{[(":
+            depth += 1
+        elif c in "}])":
+            depth -= 1
+            if depth == 0:
+                return i + 1
+        elif c == ":" and depth == 1:
+            return -1
+        i += 1
+    return -1
+
+
+def quote_expressions(text: str) -> str:
+    """Put quotes round expressions written bare in JSON text, as in [{shot.x_m}, 0]; the format wants "{shot.x_m}"."""
+    out, i, inside = [], 0, False
+    while i < len(text):
+        c = text[i]
+        if inside:
+            out.append(c)
+            if c == "\\":
+                out.append(text[i + 1:i + 2])
+                i += 1
+            elif c == '"':
+                inside = False
+        elif c == '"':
+            inside = True
+            out.append(c)
+        elif c == "{" and text[i + 1:].lstrip()[:1] not in ('"', "}", ""):
+            end = expression_end(text, i)
+            if end != -1:
+                out.append(json.dumps(text[i:end]))
+                i = end
+                continue
+            out.append(c)
+        else:
+            out.append(c)
+        i += 1
+    return "".join(out)
+
+
 def unpack(value: Any, name: str) -> Any:
     if not isinstance(value, str):
         return value
     text = re.sub(r"^```\w*\s*|\s*```$", "", value.strip())
     try:
         return json.loads(text)
+    except json.JSONDecodeError:
+        pass
+    try:
+        return json.loads(quote_expressions(text))
     except json.JSONDecodeError as problem:
         near = text[max(0, problem.pos - 30):problem.pos + 30]
         raise ValueError(f"{name} is text that is not valid JSON: {problem.msg} at character {problem.pos}, near {near!r}. Send {name} as one JSON object, with double quotes") from problem
+
+
+def brace_check(node: Any) -> Any:
+    """A check's ok must be an expression in braces. Put the braces round a bare expression; refuse other text."""
+    if not isinstance(node, dict) or node.get("step") != "check" or not isinstance(node.get("with"), dict):
+        return node
+    ok = node["with"].get("ok")
+    if not isinstance(ok, str) or is_expression(ok.strip()):
+        return node
+    try:
+        parse(ok)
+    except ValueError as problem:
+        raise ValueError(f"check ok is the text {ok[:80]!r}, which is not an expression: {problem}. Write it in braces, such as \"{{x < 1}}\"") from problem
+    return {**node, "with": {**node["with"], "ok": "{" + ok.strip() + "}"}}
 
 
 def lower_ends(edge: Any) -> Any:
@@ -78,6 +149,8 @@ def read_spec(spec: Any, name: str) -> Spec:
     spec = {key: unpack(value, key) if key in ("inputs", "nodes", "edges", "outputs", "restore", "answer", "tools") else value for key, value in spec.items()}
     if isinstance(spec.get("edges"), list):
         spec["edges"] = [lower_ends(edge) for edge in spec["edges"]]
+    if isinstance(spec.get("nodes"), dict):
+        spec["nodes"] = {key: brace_check(node) for key, node in spec["nodes"].items()}
     if name and spec.get("name", name) != name:
         raise ValueError(f"name is {name!r} but spec.name is {spec['name']!r}; use the same name in both")
     return spec

@@ -19,10 +19,10 @@ counts = np.arange(64 * 64, dtype="<u2").reshape(64, 64)
 command_roles = {"set_defocus": "optics.focus", "get_defocus": "setting.read", "move_stage": "stage.move", "get_stage": "stage.read",
                  "set_imsize": "setting.set", "get_imsize": "setting.read", "set_dwell_time": "setting.set", "get_dwell_time": "setting.read",
                  "set_scan_region": "setting.set", "set_fov": "optics.fov", "get_fov": "setting.read", "acquire_scanned_image": "acquire.image",
-                 "place_beam": "beam.place", "set_beam_tilt": "setting.set", "get_beam_tilt": "setting.read"}
+                 "place_beam": "beam.place", "set_beam_tilt": "setting.set", "get_beam_tilt": "setting.read", "get_parameters": "setting.read"}
 
 
-def asyncroscopy(space=True, devices=("Twin",), declared=None, keeps_axes=True):
+def asyncroscopy(space=True, devices=("Twin",), declared=None, keeps_axes=True, fixed_size=False):
     server = FastMCP("asyncroscopy")
     state = {"defocus": 0.0, "stage": [1e-6, 2e-6, 3e-6, 10.0, 0.0], "imsize": 512, "dwell_time": 1e-6, "fov": 2e-7, "tilt": [0.0, 0.0],
              "did": [], "stuck": False, "hold": False, "slow": 0.0}
@@ -72,10 +72,13 @@ def asyncroscopy(space=True, devices=("Twin",), declared=None, keeps_axes=True):
         offer(device, "acquire_scanned_image", acquire)
         offer(device, "set_beam_tilt", tilt, "Set the tilt, in this backend's units.")
         offer(device, "get_beam_tilt", lambda: state["tilt"], "Read the tilt, in this backend's units.")
-    for key in ("imsize", "dwell_time"):
+    for key in ("dwell_time",) if fixed_size else ("imsize", "dwell_time"):
         offer("SCAN", f"set_{key}", setter(key))
         offer("SCAN", f"get_{key}", lambda key=key: state[key])
-    offer("SCAN", "set_scan_region", region)
+    if fixed_size:
+        offer(devices[0], "get_parameters", lambda: {"imsize": state["imsize"]})
+    else:
+        offer("SCAN", "set_scan_region", region)
 
     if space:
         @server.tool
@@ -522,3 +525,23 @@ def test_intensity_and_magnification_are_set_and_read_back_through_get_parameter
     optics["optical_mode"] = "Stem"
     with pytest.raises(ScopeError, match="does not report intensity"):
         scope.read("optics.intensity")
+
+
+def test_a_scan_of_fixed_size_is_offered_at_that_size_only(reach, monkeypatch):
+    server = asyncroscopy(fixed_size=True)
+    server.state["imsize"] = 64
+
+    def tiled(scope, path, kind=""):                                   # this server keeps no pixel size with the counts
+        if path.startswith("array/full"):
+            return counts.tobytes()
+        return json.dumps({"data": {"attributes": {"structure_family": "array", "metadata": {},
+                                                   "structure": {"shape": [64, 64], "data_type": {"endianness": "little", "kind": "u", "itemsize": 2}}}}}).encode()
+
+    monkeypatch.setattr(McpScope, "_tiled", tiled)
+    scope = reach(server)
+    with pytest.raises(ScopeError, match="scans 64 x 64 pixels and has no tool to change that; ask for size 64"):
+        scope.act("acquire.scan", size=128)
+    assert "scan" not in server.state["did"]
+    got = scope.act("acquire.scan", size=64, fov_m=1.28e-7)
+    assert np.array_equal(got["image"], counts) and got["pixel_m"] == pytest.approx(2e-9)
+    assert "region" not in server.state["did"]

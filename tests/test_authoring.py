@@ -240,3 +240,34 @@ def test_the_hermes_folder(tmp_path, capsys):
     assert text.startswith("---\nname: microscope-skills\n") and "{url}" not in text and "Loop example" in text
     description = re.search(r"^description: (.*)$", text, re.M)[1]
     assert len(description) <= 60 and "mcp__workflow_server__find_nodes" in text
+
+
+def guarded(sweep, ok):
+    sweep["nodes"]["guard"] = {"step": "check", "with": {"ok": ok, "message": "the best focus is out of range"}}
+    sweep["edges"][-2:] = [["best", "guard"], ["guard", "settle"], ["settle", "end"]]
+    return sweep
+
+
+def test_a_bare_check_expression_gets_its_braces(library, sweep, scope):
+    made = authoring.manage(library, "create", "", guarded(sweep, "abs(best.x) < 3e-5"))
+    assert made["ok"], made
+    assert library.spec("contrast_sweep")["nodes"]["guard"]["with"]["ok"] == "{abs(best.x) < 3e-5}"
+    assert library.workflow("contrast_sweep").run(scope)["status"] == "done"
+
+
+def test_check_text_that_is_not_an_expression_is_refused_at_save(library, sweep):
+    reply = authoring.manage(library, "create", "", guarded(sweep, "the best focus is in range"))
+    assert reply["ok"] is False and "not an expression" in reply["problems"][0] and library.all() == []
+
+
+@pytest.mark.parametrize("text, wanted", [
+    ('{"measured": [[{shot.x_m}, 0]], "ok": {abs(a.x) < 1}}', {"measured": [["{shot.x_m}", 0]], "ok": "{abs(a.x) < 1}"}),
+    ('{"v": {first(a.b, "z")}, "kept": "{c.d}", "empty": {}}', {"v": '{first(a.b, "z")}', "kept": "{c.d}", "empty": {}}),
+])
+def test_bare_expressions_in_json_text_get_their_quotes(text, wanted):
+    assert authoring.unpack(text, "spec") == wanted
+
+
+def test_an_object_with_bare_keys_is_not_taken_for_an_expression():
+    with pytest.raises(ValueError, match="not valid JSON"):
+        authoring.unpack('{"with": {size: 64}}', "spec")

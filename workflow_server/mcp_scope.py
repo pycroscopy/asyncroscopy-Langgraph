@@ -226,8 +226,8 @@ class McpScope(Scope):
             for role in ("acquire.scan", "acquire.spectrum", "acquire.image"):
                 self.missing[role] = "the server gives a preview picture and no address to read the counts from"
             return
-        self._offer("acquire.scan", ["acquire_scanned_image", "set_imsize", "get_imsize", "set_dwell_time", "get_dwell_time", "set_scan_region",
-                                     "set_fov", "get_fov"], self._scan)
+        sized = ["set_imsize", "get_imsize"] if "set_imsize" in self.commands or "imsize" not in self._parameters() else []
+        self._offer("acquire.scan", ["acquire_scanned_image", *sized, "set_dwell_time", "get_dwell_time", "set_fov", "get_fov"], self._scan)
         self._offer("acquire.spectrum", ["acquire_spectrum", "set_eds_exposure_time", "get_eds_exposure_time"], self._spectrum)
         self.missing["acquire.image"] = ("the server has no tool that sets the camera's size and exposure" if "acquire_camera_image" in self.commands
                                          else "the server has no acquire_camera_image")
@@ -279,15 +279,21 @@ class McpScope(Scope):
             raise ScopeError(f"asked for {what} {value:g}, but the microscope reports {got:g}; nothing was acquired")
 
     def _scan(self, size: int, dwell_s: float, fov_m: float | None, detector: str | None) -> Values:
-        self._apply("imsize", size)
+        if "set_imsize" in self.commands:
+            self._apply("imsize", size)
+        elif size != (fixed := round(self._reported("imsize"))):
+            raise ScopeError(f"this server scans {fixed} x {fixed} pixels and has no tool to change that; ask for size {fixed}")
         self._apply("dwell_time", dwell_s)
-        self.call(self.commands["set_scan_region"], {self._argument("set_scan_region"): [0.0, 0.0, 1.0, 1.0]}, acts=True)
+        if "set_scan_region" in self.commands:                  # without the tool nothing can have narrowed the region
+            self.call(self.commands["set_scan_region"], {self._argument("set_scan_region"): [0.0, 0.0, 1.0, 1.0]}, acts=True)
         if fov_m is not None:
             self._apply("fov", fov_m)
         key = self.call(self.commands["acquire_scanned_image"], {"detector_list": [detector] if detector else []}, acts=True, seconds=2 * size * size * dwell_s)
         image, facts = self._saved(key)
         if image.shape != (size, size):
             raise ScopeError(f"asked for {size} x {size} pixels, but {key} has {' x '.join(map(str, image.shape))}")
+        if "pixel_size_m" not in facts and "get_fov" in self.commands:   # some servers keep only the field; the scan is square
+            return {"image": image, "pixel_m": float(self._receive("get_fov", ["value"])["value"]) / size, "key": key}
         return {"image": image, "pixel_m": self._fact(key, facts, "pixel_size_m"), "key": key}
 
     def _spectrum(self, exposure_s: float, detector: str | None) -> Values:
