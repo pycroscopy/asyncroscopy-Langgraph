@@ -1,4 +1,5 @@
 """Start the workflow MCP server from a YAML config. Start the microscope it drives first, from its own repository."""
+
 import argparse
 import os
 import signal
@@ -16,7 +17,9 @@ from workflow_server.settings import read_settings
 
 def port_in_use(host: str, port: int) -> bool:
     try:
-        socket.create_connection(({"0.0.0.0": "127.0.0.1", "::": "::1"}.get(host, host.strip("[]")), port), timeout=0.5).close()
+        socket.create_connection(
+            ({"0.0.0.0": "127.0.0.1", "::": "::1"}.get(host, host.strip("[]")), port), timeout=0.5
+        ).close()
         return True
     except OSError:
         return False
@@ -32,7 +35,11 @@ def stop_at_end_of_input() -> None:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--yaml", required=True, metavar="PATH", help="the config to start from")
-    parser.add_argument("--stop-with-input", action="store_true", help="stop when standard input closes, so that this server ends with the program that started it")
+    parser.add_argument(
+        "--stop-with-input",
+        action="store_true",
+        help="stop when standard input closes, so that this server ends with the program that started it",
+    )
     args = parser.parse_args(argv)
     try:
         settings = read_settings(args.yaml)

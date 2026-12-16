@@ -1,4 +1,5 @@
 """Read the raw counts of an acquisition from asyncroscopy's Tiled data server."""
+
 import json
 import os
 from typing import Any
@@ -28,7 +29,9 @@ class TiledData:
             array = np.frombuffer(raw, self._dtype(node["structure"]["data_type"]))
             return array.reshape(node["structure"]["shape"]), node["metadata"]
         except (OSError, ValueError, LookupError, TypeError) as problem:
-            raise ScopeError(f"the data was saved as {key}, but Tiled at {self.address} did not give it: {problem}") from problem
+            raise ScopeError(
+                f"the data was saved as {key}, but Tiled at {self.address} did not give it: {problem}"
+            ) from problem
 
     def _find_array(self, path: str) -> tuple[str, dict[str, Any]]:
         """Go down from path to an array: the primary one when the file names it, else the first one."""
@@ -55,7 +58,9 @@ class TiledData:
         secret = self._secret()
         if secret:
             headers["Authorization"] = f"Apikey {secret}"
-        with urlopen(Request(f"{self.address}/api/v1/{path}", headers=headers), timeout=self.timeout) as reply:
+        with urlopen(
+            Request(f"{self.address}/api/v1/{path}", headers=headers), timeout=self.timeout
+        ) as reply:
             return reply.read()
 
     def _secret(self) -> str:

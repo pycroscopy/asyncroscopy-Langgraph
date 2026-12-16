@@ -4,6 +4,7 @@ A candidate is a library workflow: the model may only wire roles, steps and save
 Gather -> Author -> Validate -> Export/evaluate (development seeds) -> Repair or freeze -> Holdout (once) -> Record.
 The organisers' scorer runs the exported file in its own process; only development results go back to the author.
 """
+
 import argparse
 import asyncio
 import json
@@ -31,6 +32,7 @@ from workflow_server.library import Drafts, Library, Verdict  # noqa: E402
 from workflow_server.proving import miss  # noqa: E402
 from workflow_server.roles import TextEnum  # noqa: E402
 from workflow_server.save_training_data import TrainingLog  # noqa: E402
+
 
 class Status(TextEnum):
     AUTHORING = "authoring"
@@ -77,22 +79,43 @@ class Factory:
             best = self.best(state["history"])
             text += f"\n\nThis is repair {attempt - 1} of {self.attempts - 1}."
             if best:
-                text += (f" The best candidate so far is {best['name']}. Improve it; do not start again. View it before you change anything, and keep the "
-                         f"nodes that work. Its development results:\n{json.dumps(best['development'], indent=1)[:4000]}")
+                text += (
+                    f" The best candidate so far is {best['name']}. Improve it; do not start again. View it before you change anything, and keep the "
+                    f"nodes that work. Its development results:\n{json.dumps(best['development'], indent=1)[:4000]}"
+                )
             if not best or best["name"] != state["name"]:
-                text += (f"\nThe last candidate, {state['name']}, {'did no better' if best else 'failed'}. Its results:\n"
-                         f"{json.dumps(state.get('problems') or state.get('development'), indent=1)[:2000]}")
+                text += (
+                    f"\nThe last candidate, {state['name']}, {'did no better' if best else 'failed'}. Its results:\n"
+                    f"{json.dumps(state.get('problems') or state.get('development'), indent=1)[:2000]}"
+                )
             text += f"\nSave the improved workflow as {name}."
         began = time.time()
         talk = asyncio.run(make_author(self.options).write(text))
-        entry = {"attempt": attempt, "name": name, "seconds": round(time.time() - began, 1), "tool_calls": len(talk["calls"]),
-                 "summary": talk["report"][:600], "conversation": talk["conversation"]}
+        entry = {
+            "attempt": attempt,
+            "name": name,
+            "seconds": round(time.time() - began, 1),
+            "tool_calls": len(talk["calls"]),
+            "summary": talk["report"][:600],
+            "conversation": talk["conversation"],
+        }
         return {"attempt": attempt, "name": name, "history": [*state["history"], entry]}
 
     def best(self, history: list[dict[str, Any]]) -> dict[str, Any] | None:
         """The candidate that came nearest on the development seeds; of two that are as good, the later one."""
         scored = [entry for entry in history if entry.get("development")]
-        return max(reversed(scored), key=lambda entry: Verdict("", "", [{**case, "clean": case["passed"], "measured": json.loads(case.get("result") or "{}")} for case in entry["development"]]).rank(), default=None)
+        return max(
+            reversed(scored),
+            key=lambda entry: Verdict(
+                "",
+                "",
+                [
+                    {**case, "clean": case["passed"], "measured": json.loads(case.get("result") or "{}")}
+                    for case in entry["development"]
+                ],
+            ).rank(),
+            default=None,
+        )
 
     def validate(self, state: Campaign) -> Campaign:
         library = Drafts.beside(Library(self.options.db))
@@ -124,18 +147,52 @@ class Factory:
             done = self.score(folder, task, seeds)
         (folder / "scorer.txt").write_text(done.stdout + done.stderr, encoding="utf-8")
         scored = folder / "result.json"
-        runs = json.loads(scored.read_text(encoding="utf-8"))["tasks"][task].get("runs", []) if scored.exists() else []
-        cases = [{"miss": miss(task, run), "seed": run.pop("seed"), "passed": bool(run.pop("ok")) and not run.get("error"), "seconds": run.pop("seconds"), "error": run.pop("error") or "",
-                  "result": json.dumps(run), "export_hash": report.export_hash} for run in runs]
+        runs = (
+            json.loads(scored.read_text(encoding="utf-8"))["tasks"][task].get("runs", [])
+            if scored.exists()
+            else []
+        )
+        cases = [
+            {
+                "miss": miss(task, run),
+                "seed": run.pop("seed"),
+                "passed": bool(run.pop("ok")) and not run.get("error"),
+                "seconds": run.pop("seconds"),
+                "error": run.pop("error") or "",
+                "result": json.dumps(run),
+                "export_hash": report.export_hash,
+            }
+            for run in runs
+        ]
         if len(cases) != len(seeds):
-            raise RuntimeError(f"the scorer gave {len(cases)} results for {len(seeds)} seeds: {(done.stdout + done.stderr)[-600:]}")
+            raise RuntimeError(
+                f"the scorer gave {len(cases)} results for {len(seeds)} seeds: {(done.stdout + done.stderr)[-600:]}"
+            )
         return cases
 
     def score(self, folder: Path, task: Task, seeds: range) -> subprocess.CompletedProcess:
-        command = [self.options.scorer_python, "-m", "mlm3.skills", str(folder.resolve()), "--seeds", str(len(seeds)),
-                   "--first-seed", str(seeds.start), "--port", str(self.options.port), "--tasks", str(task)]
-        return subprocess.run(command, cwd=self.options.challenges, capture_output=True, text=True, timeout=3600,
-                              env={**os.environ, "PYTHONPATH": self.options.client, "PYTHONUNBUFFERED": "1"})
+        command = [
+            self.options.scorer_python,
+            "-m",
+            "mlm3.skills",
+            str(folder.resolve()),
+            "--seeds",
+            str(len(seeds)),
+            "--first-seed",
+            str(seeds.start),
+            "--port",
+            str(self.options.port),
+            "--tasks",
+            str(task),
+        ]
+        return subprocess.run(
+            command,
+            cwd=self.options.challenges,
+            capture_output=True,
+            text=True,
+            timeout=3600,
+            env={**os.environ, "PYTHONPATH": self.options.client, "PYTHONUNBUFFERED": "1"},
+        )
 
     @contextmanager
     def fresh_twin(self) -> Iterator[None]:
@@ -143,8 +200,12 @@ class Factory:
         if not self.options.twin:
             yield
             return
-        twin = subprocess.Popen(shlex.split(self.options.twin, posix=False), cwd=self.options.twin_dir or None,
-                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        twin = subprocess.Popen(
+            shlex.split(self.options.twin, posix=False),
+            cwd=self.options.twin_dir or None,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
         try:
             for _ in range(180):
                 with socket.socket() as probe:
@@ -170,9 +231,16 @@ class Factory:
     def grade(self, conversation: str, task: Task, name: str, cases: list[dict[str, Any]]) -> None:
         """Label the saved conversation with its development results only; holdout results never reach training data."""
         if conversation and self.options.training_data:
-            TrainingLog(self.options.training_data).label(conversation, {
-                "task": str(task), "workflow": name, "seeds": [case["seed"] for case in cases],
-                "passed": sum(case["passed"] for case in cases), "of": len(cases)})
+            TrainingLog(self.options.training_data).label(
+                conversation,
+                {
+                    "task": str(task),
+                    "workflow": name,
+                    "seeds": [case["seed"] for case in cases],
+                    "passed": sum(case["passed"] for case in cases),
+                    "of": len(cases),
+                },
+            )
 
     def freeze(self, state: Campaign) -> Campaign:
         return {"frozen": state["development"][0]["export_hash"], "status": Status.DEVELOPMENT_PASSED}
@@ -183,13 +251,21 @@ class Factory:
         except (RuntimeError, subprocess.TimeoutExpired) as problem:
             return {"status": Status.INFRASTRUCTURE_ERROR, "problems": [str(problem)]}
         if cases[0]["export_hash"] != state["frozen"]:
-            return {"status": Status.INFRASTRUCTURE_ERROR, "problems": ["the holdout file is not the frozen one"]}
-        return {"holdout": cases, "status": Status.HOLDOUT_PASSED if all(c["passed"] for c in cases) else Status.HOLDOUT_FAILED}
+            return {
+                "status": Status.INFRASTRUCTURE_ERROR,
+                "problems": ["the holdout file is not the frozen one"],
+            }
+        return {
+            "holdout": cases,
+            "status": Status.HOLDOUT_PASSED if all(c["passed"] for c in cases) else Status.HOLDOUT_FAILED,
+        }
 
     def record(self, state: Campaign) -> Campaign:
         status = state["status"] if state["status"] != Status.AUTHORING else Status.EXHAUSTED
         kept = {key: value for key, value in state.items() if key != "brief"}
-        (self.out / f"{state['task']}.json").write_text(json.dumps({**kept, "status": status}, indent=1, default=str), encoding="utf-8")
+        (self.out / f"{state['task']}.json").write_text(
+            json.dumps({**kept, "status": status}, indent=1, default=str), encoding="utf-8"
+        )
         return {"status": status}
 
     def after_validate(self, state: Campaign) -> str:
@@ -220,7 +296,9 @@ class Factory:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Run the seven-stage factory for challenge tasks with a local model.")
+    parser = argparse.ArgumentParser(
+        description="Run the seven-stage factory for challenge tasks with a local model."
+    )
     parser.add_argument("challenges", help="folder of the MLM3_Challenges repository")
     parser.add_argument("--tasks", nargs="+", default=[str(Task.TEM_AUTOFOCUS)])
     parser.add_argument("--db", required=True, help="library file that the library server at --server writes")
@@ -229,12 +307,22 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=7524, help="the twin's AutoScript port")
     parser.add_argument("--scorer-python", default=sys.executable)
     parser.add_argument("--client", default="", help="PYTHONPATH with the AutoScript client the twin expects")
-    parser.add_argument("--twin", default="", help="command that starts the twin; the factory starts it anew for every evaluation")
+    parser.add_argument(
+        "--twin",
+        default="",
+        help="command that starts the twin; the factory starts it anew for every evaluation",
+    )
     parser.add_argument("--twin-dir", default="", help="folder to start the twin in")
     parser.add_argument("--out", default="outputs/factory")
-    parser.add_argument("--training-data", default="outputs/training/factory.jsonl", help="JSON lines file for each conversation, labelled with its development results")
+    parser.add_argument(
+        "--training-data",
+        default="outputs/training/factory.jsonl",
+        help="JSON lines file for each conversation, labelled with its development results",
+    )
     parser.add_argument("--model", default="gemma4:31b")
-    parser.add_argument("--url", default="http://127.0.0.1:11434", help="Ollama, or an OpenAI-compatible API ending in /v1")
+    parser.add_argument(
+        "--url", default="http://127.0.0.1:11434", help="Ollama, or an OpenAI-compatible API ending in /v1"
+    )
     parser.add_argument("--key-env", default="", help="environment variable that holds the API key")
     parser.add_argument("--turns", type=int, default=30)
     parser.add_argument("--context", type=int, default=32768)

@@ -1,4 +1,5 @@
 """A window that edits a config, starts and stops the workflow server, and shows the servers connected to it."""
+
 import asyncio
 import os
 import re
@@ -13,8 +14,27 @@ import yaml
 from fastmcp import Client
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QFontDatabase
-from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFileDialog, QFormLayout, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit,
-                               QMainWindow, QPlainTextEdit, QPushButton, QScrollArea, QSplitter, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (
+    QApplication,
+    QCheckBox,
+    QComboBox,
+    QFileDialog,
+    QFormLayout,
+    QHBoxLayout,
+    QHeaderView,
+    QInputDialog,
+    QLabel,
+    QLineEdit,
+    QMainWindow,
+    QPlainTextEdit,
+    QPushButton,
+    QScrollArea,
+    QSplitter,
+    QTableWidget,
+    QTableWidgetItem,
+    QVBoxLayout,
+    QWidget,
+)
 
 project = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(project))
@@ -23,15 +43,29 @@ from workflow_server.settings import default_port, from_raw
 
 configs = project / "configs"
 settings = {
-    "mcp.name": "Server name", "mcp.http_host": "HTTP host", "mcp.http_port": "HTTP port", "mcp.allow_network": "Let other computers connect (no login)",
-    "microscope": "Microscope", "app": "Angstrom", "library.database": "Library file",
-    "agent.url": "Model address", "agent.model": "Model name", "agent.key_env": "Model key variable",
-    "agent.max_turns": "Model turns at most", "agent.context": "Model context (tokens)", "agent.timeout_s": "Model time limit (s)",
-    "search.url": "Search address", "search.model": "Search model"}
+    "mcp.name": "Server name",
+    "mcp.http_host": "HTTP host",
+    "mcp.http_port": "HTTP port",
+    "mcp.allow_network": "Let other computers connect (no login)",
+    "microscope": "Microscope",
+    "app": "Angstrom",
+    "library.database": "Library file",
+    "agent.url": "Model address",
+    "agent.model": "Model name",
+    "agent.key_env": "Model key variable",
+    "agent.max_turns": "Model turns at most",
+    "agent.context": "Model context (tokens)",
+    "agent.timeout_s": "Model time limit (s)",
+    "search.url": "Search address",
+    "search.model": "Search model",
+}
 hints = {
-    "mcp.http_host": "127.0.0.1 keeps the server on this computer", "microscope": "the connected server that workflows drive",
-    "app": "angstrom, or the path of its database file; blank for off", "library.database": "blank for the default",
-    "agent.key_env": "the name of an environment variable, not the key"}
+    "mcp.http_host": "127.0.0.1 keeps the server on this computer",
+    "microscope": "the connected server that workflows drive",
+    "app": "angstrom, or the path of its database file; blank for off",
+    "library.database": "blank for the default",
+    "agent.key_env": "the name of an environment variable, not the key",
+}
 numbers = {"mcp.http_port", "agent.max_turns", "agent.context", "agent.timeout_s"}
 columns = ["Name", "Address", "State", "Tools", "Microscope roles"]
 green, red, grey = "#1a7f37", "#cf222e", "#6e7781"
@@ -88,7 +122,11 @@ class ServerWindow(QMainWindow):
         self.setWindowTitle("Workflow server")
         self.setStyleSheet(style)
         self.resize(1240, 900)
-        self.badge, self.validity, self.live = QLabel(), QLabel(wordWrap=True), QLabel("Press Refresh to ask the running server")
+        self.badge, self.validity, self.live = (
+            QLabel(),
+            QLabel(wordWrap=True),
+            QLabel("Press Refresh to ask the running server"),
+        )
         self.show_badge("not running", grey)
         self.files = QComboBox(minimumWidth=240)
         self.files.addItems([path.name for path in sorted(configs.glob("*.yaml"))])
@@ -128,16 +166,36 @@ class ServerWindow(QMainWindow):
         upper, parts = QSplitter(Qt.Orientation.Horizontal), QSplitter(Qt.Orientation.Vertical)
         upper.addWidget(self.titled("Settings", area))
         upper.addWidget(self.titled("Config that Start will use", self.preview))
-        for widget in (upper, self.titled("Connected servers", self.table), self.titled("Output", self.output)):
+        for widget in (
+            upper,
+            self.titled("Connected servers", self.table),
+            self.titled("Output", self.output),
+        ):
             parts.addWidget(widget)
         parts.setSizes([350, 210, 250])
         page = QWidget()
         layout = QVBoxLayout(page)
-        layout.addLayout(self.row(QLabel("Config"), self.files, self.button("Open", self.open), self.button("Save as", self.save)))
+        layout.addLayout(
+            self.row(
+                QLabel("Config"),
+                self.files,
+                self.button("Open", self.open),
+                self.button("Save as", self.save),
+            )
+        )
         layout.addWidget(parts, 1)
         layout.addWidget(self.validity)
-        layout.addLayout(self.row(self.start_button, self.stop_button, self.badge, self.button("Add server", self.ask_row),
-                                  self.button("Remove server", self.remove_row), self.refresh_button, self.live))
+        layout.addLayout(
+            self.row(
+                self.start_button,
+                self.stop_button,
+                self.badge,
+                self.button("Add server", self.ask_row),
+                self.button("Remove server", self.remove_row),
+                self.refresh_button,
+                self.live,
+            )
+        )
         self.setCentralWidget(page)
 
     def button(self, text: str, action: Any) -> QPushButton:
@@ -162,7 +220,9 @@ class ServerWindow(QMainWindow):
 
     def show_badge(self, text: str, colour: str) -> None:
         self.badge.setText(text)
-        self.badge.setStyleSheet(f"color: {colour}; border: 1px solid {colour}; border-radius: 8px; padding: 2px 10px;")
+        self.badge.setStyleSheet(
+            f"color: {colour}; border: 1px solid {colour}; border-radius: 8px; padding: 2px 10px;"
+        )
 
     def value(self, path: str, text: str) -> Any:
         text = text.strip()
@@ -183,7 +243,9 @@ class ServerWindow(QMainWindow):
         self.raw, self.reply, self.loading, self.config_path = raw, {}, True, Path(path)
         for key, field in self.fields.items():
             value = get(raw, key)
-            field.setChecked(value is True) if isinstance(field, QCheckBox) else field.setText("" if value is None else str(value))
+            field.setChecked(value is True) if isinstance(field, QCheckBox) else field.setText(
+                "" if value is None else str(value)
+            )
         self.loading = False
         self.files.setCurrentIndex(self.files.findText(Path(path).name))
         self.show_rows()
@@ -215,7 +277,9 @@ class ServerWindow(QMainWindow):
             self.load(path)
 
     def save(self) -> None:
-        path = QFileDialog.getSaveFileName(self, "Save config", str(self.config_path), "YAML (*.yaml *.yml)")[0]
+        path = QFileDialog.getSaveFileName(self, "Save config", str(self.config_path), "YAML (*.yaml *.yml)")[
+            0
+        ]
         if path:
             try:
                 part = Path(path).with_suffix(".part")  # a failed write must not damage the old file
@@ -239,15 +303,33 @@ class ServerWindow(QMainWindow):
         for row, name in enumerate(names):
             own, server = name in self.servers(), live.get(name, {})
             entry = self.servers().get(name) or {}
-            address = str(entry.get("url") or entry.get("autoscript") or "") if own else f"{server['address']} ({server['origin']})"
-            state = f"{server['state']}: {server['problem']}" if server.get("problem") else server.get("state", "")
-            for column, text in enumerate((str(name), address, state, str(server.get("tools", "")), ", ".join(server.get("roles") or []))):
+            address = (
+                str(entry.get("url") or entry.get("autoscript") or "")
+                if own
+                else f"{server['address']} ({server['origin']})"
+            )
+            state = (
+                f"{server['state']}: {server['problem']}"
+                if server.get("problem")
+                else server.get("state", "")
+            )
+            for column, text in enumerate(
+                (
+                    str(name),
+                    address,
+                    state,
+                    str(server.get("tools", "")),
+                    ", ".join(server.get("roles") or []),
+                )
+            ):
                 item = QTableWidgetItem(text)
                 item.setToolTip(text)
                 if not (own and column == 1):
                     item.setFlags(item.flags() & ~editable)
                 if own and column == 0:
-                    item.setCheckState(Qt.CheckState.Unchecked if entry.get("enabled") is False else Qt.CheckState.Checked)
+                    item.setCheckState(
+                        Qt.CheckState.Unchecked if entry.get("enabled") is False else Qt.CheckState.Checked
+                    )
                 self.table.setItem(row, column, item)
         self.loading = False
 
@@ -266,7 +348,9 @@ class ServerWindow(QMainWindow):
         self.change("servers", {**self.servers(), name: entry})
 
     def ask_row(self) -> None:
-        name, accepted = QInputDialog.getText(self, "Add server", "Name, in lowercase letters, digits and underscores")
+        name, accepted = QInputDialog.getText(
+            self, "Add server", "Name, in lowercase letters, digits and underscores"
+        )
         if accepted and name.strip():
             self.add_row(name.strip())
 
@@ -280,7 +364,9 @@ class ServerWindow(QMainWindow):
     def remove_row(self) -> None:
         item = self.table.item(self.table.currentRow(), 0)
         if item and item.text() in self.servers():
-            self.change("servers", {name: entry for name, entry in self.servers().items() if name != item.text()})
+            self.change(
+                "servers", {name: entry for name, entry in self.servers().items() if name != item.text()}
+            )
             self.show_rows()
         else:
             self.show_output("Select a server of this config first")
@@ -314,11 +400,30 @@ class ServerWindow(QMainWindow):
             return
         self.start_file.parent.mkdir(parents=True, exist_ok=True)
         self.start_file.write_text(self.text(), encoding="utf-8")
-        group = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else {"start_new_session": True}
+        group = (
+            {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
+            if os.name == "nt"
+            else {"start_new_session": True}
+        )
         self.process = subprocess.Popen(
-            [sys.executable, "-u", str(project / "startup_scripts" / "workflow_server.py"), "--yaml", str(self.start_file), "--stop-with-input"],
-            cwd=project, env={**os.environ, "PYTHONIOENCODING": "utf-8"}, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-            text=True, encoding="utf-8", errors="replace", **group)
+            [
+                sys.executable,
+                "-u",
+                str(project / "startup_scripts" / "workflow_server.py"),
+                "--yaml",
+                str(self.start_file),
+                "--stop-with-input",
+            ],
+            cwd=project,
+            env={**os.environ, "PYTHONIOENCODING": "utf-8"},
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            **group,
+        )
         self.show_badge("starting", grey)
         self.start_button.setEnabled(False)
         self.stop_button.setEnabled(True)

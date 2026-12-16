@@ -25,3 +25,11 @@ packages = ["workflow_server"]
 testpaths = ["tests"]
 pythonpath = ["."]
 markers = ["twin: needs a running EDMORE TEM twin", "asyncroscopy: needs a running asyncroscopy MCP server", "gemma: needs Ollama with the Gemma model"]
+
+[tool.ruff]
+line-length = 110
+extend-exclude = ["skills", "*.ipynb"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "W"]
+ignore = ["E402", "E501", "B008", "B018", "B904", "B905", "UP035", "UP042"]

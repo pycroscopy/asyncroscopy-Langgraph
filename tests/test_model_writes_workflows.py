@@ -31,29 +31,47 @@ def call(name, args, number=0):
 
 
 def test_the_model_drafts_and_runs_a_workflow_through_the_servers_tools(library):
-    spec = {"name": "look_once", "description": "Take one image.", "nodes": {"look": {"act": "acquire.image"}},
-            "edges": [["start", "look"], ["look", "end"]], "outputs": {"pixel_m": "{look.pixel_m}"}}
-    model = ScriptedModel([
-        ("", [call("draft_workflow", {"action": "create", "spec": spec})]),
-        ("", [call("run_workflow", json.dumps({"name": "look_once", "wait_s": 30}), 1)]),
-        ("Made look_once; it ran.", []),
-    ])
+    spec = {
+        "name": "look_once",
+        "description": "Take one image.",
+        "nodes": {"look": {"act": "acquire.image"}},
+        "edges": [["start", "look"], ["look", "end"]],
+        "outputs": {"pixel_m": "{look.pixel_m}"},
+    }
+    model = ScriptedModel(
+        [
+            ("", [call("draft_workflow", {"action": "create", "spec": spec})]),
+            ("", [call("run_workflow", json.dumps({"name": "look_once", "wait_s": 30}), 1)]),
+            ("Made look_once; it ran.", []),
+        ]
+    )
     server = serving.make_server(library, quiet, open_scope=BenchScope)
     talk = anyio.run(Author(model, server).write, "Take one image.")
     assert [one["tool"] for one in talk["calls"]] == ["draft_workflow", "run_workflow"]
-    assert json.loads(talk["calls"][1]["reply"])["state"] == "done" and talk["report"] == "Made look_once; it ran."
+    assert (
+        json.loads(talk["calls"][1]["reply"])["state"] == "done"
+        and talk["report"] == "Made look_once; it ran."
+    )
     assert library.latest("look_once") and model.seen[-1][-1]["role"] == "tool"
 
 
 def test_a_model_that_cannot_be_reached_ends_the_talk_and_keeps_it(library):
-    model = ScriptedModel([("", [call("find_nodes", {"query": "focus"})]), httpx2.ConnectTimeout("timed out")])
-    talk = anyio.run(Author(model, serving.make_server(library, quiet, open_scope=BenchScope)).write, "Anything.")
-    assert [one["tool"] for one in talk["calls"]] == ["find_nodes"] and talk["report"] == "the model scripted could not be reached: timed out"
+    model = ScriptedModel(
+        [("", [call("find_nodes", {"query": "focus"})]), httpx2.ConnectTimeout("timed out")]
+    )
+    talk = anyio.run(
+        Author(model, serving.make_server(library, quiet, open_scope=BenchScope)).write, "Anything."
+    )
+    assert [one["tool"] for one in talk["calls"]] == ["find_nodes"] and talk[
+        "report"
+    ] == "the model scripted could not be reached: timed out"
 
 
 def test_bad_arguments_and_refusals_go_back_to_the_model(library):
     model = ScriptedModel([("", [call("find_nodes", "{not json")]), ScopeError("refused"), ("Done.", [])])
-    talk = anyio.run(Author(model, serving.make_server(library, quiet, open_scope=BenchScope)).write, "Anything.")
+    talk = anyio.run(
+        Author(model, serving.make_server(library, quiet, open_scope=BenchScope)).write, "Anything."
+    )
     assert talk["calls"][0]["reply"] == broken and model.seen[-1][-1] == {"role": "user", "content": broken}
     assert talk["report"] == "Done."
 
@@ -67,22 +85,35 @@ def test_the_whole_talk_is_kept_as_training_data_with_its_id(library, tmp_path):
 
     model = Kept([("", [call("find_nodes", {"query": "focus"})]), ("Nothing to make.", [])])
     model.log = TrainingLog(tmp_path / "turns.jsonl")
-    talk = anyio.run(Author(model, serving.make_server(library, quiet, open_scope=BenchScope)).write, "Anything.")
+    talk = anyio.run(
+        Author(model, serving.make_server(library, quiet, open_scope=BenchScope)).write, "Anything."
+    )
     (line,) = model.log.lines()
     assert talk["conversation"] == line["conversation"] and line["outcome"]["status"] == "reported"
     assert [message["role"] for message in line["messages"]][:2] == ["system", "user"] and line["tools"]
 
 
 def test_ollama_is_asked_for_a_workflow_as_text_and_the_server_reads_it(library):
-    spec = {"name": "look_once", "description": "Take one image.", "nodes": {"look": {"act": "acquire.image"}}, "edges": [["start", "look"], ["look", "end"]]}
+    spec = {
+        "name": "look_once",
+        "description": "Take one image.",
+        "nodes": {"look": {"act": "acquire.image"}},
+        "edges": [["start", "look"], ["look", "end"]],
+    }
 
     class Ollama(ScriptedModel):
         native = True
 
         def chat(self, name, messages, tools, limit):
-            self.offered = {tool["function"]["name"]: tool["function"]["parameters"]["properties"] for tool in tools}
+            self.offered = {
+                tool["function"]["name"]: tool["function"]["parameters"]["properties"] for tool in tools
+            }
             return super().chat(name, messages, tools, limit)
 
-    model = Ollama([("", [call("draft_workflow", {"action": "create", "spec": json.dumps(spec)})]), ("Made it.", [])])
-    anyio.run(Author(model, serving.make_server(library, quiet, open_scope=BenchScope)).write, "Take one image.")
+    model = Ollama(
+        [("", [call("draft_workflow", {"action": "create", "spec": json.dumps(spec)})]), ("Made it.", [])]
+    )
+    anyio.run(
+        Author(model, serving.make_server(library, quiet, open_scope=BenchScope)).write, "Take one image."
+    )
     assert model.offered["draft_workflow"]["spec"]["type"] == "string" and library.latest("look_once")

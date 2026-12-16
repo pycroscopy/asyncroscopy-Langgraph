@@ -38,10 +38,17 @@ def content(got: CallToolResult) -> Any:
 def refused(name: str, value: Any) -> Any:
     """Raise when a tool's reply says it failed: ok false, or nothing but an error, as pyTEMlib replies without MCP's error flag."""
     if isinstance(value, dict) and (value.get("ok") is False or set(value) == {"error"}):
-        said = value.get("error") or value.get("problems") or value.get("problem") or json.dumps(value, default=str)[:300]
+        said = (
+            value.get("error")
+            or value.get("problems")
+            or value.get("problem")
+            or json.dumps(value, default=str)[:300]
+        )
         if isinstance(said, dict):
             said = said.get("message") or json.dumps(said, default=str)[:300]
-        raise ScopeError(f"{name} said it failed: {'; '.join(map(str, said)) if isinstance(said, list) else said}")
+        raise ScopeError(
+            f"{name} said it failed: {'; '.join(map(str, said)) if isinstance(said, list) else said}"
+        )
     return value
 
 
@@ -51,7 +58,11 @@ def shown(url: str) -> str:
         parts.port
     except ValueError:
         return "an address that is not valid"
-    return parts._replace(netloc=parts.hostname + (f":{parts.port}" if parts.port else "") if parts.hostname else parts.netloc, query="", fragment="").geturl()
+    return parts._replace(
+        netloc=parts.hostname + (f":{parts.port}" if parts.port else "") if parts.hostname else parts.netloc,
+        query="",
+        fragment="",
+    ).geturl()
 
 
 def pictures(got: CallToolResult) -> list[np.ndarray]:
@@ -66,8 +77,10 @@ def pictures(got: CallToolResult) -> list[np.ndarray]:
 def refusal(name: str, got: CallToolResult) -> str:
     held = got.structured_content if isinstance(got.structured_content, dict) else {}
     if held.get("status") == "approval_required":
-        return (f"{name} is held until a person approves it (request {held.get('request_id')}, open until {held.get('expires_at')}). "
-                "A person approves it in the instrument's app or with approve_call on its operator endpoint; run this again after that")
+        return (
+            f"{name} is held until a person approves it (request {held.get('request_id')}, open until {held.get('expires_at')}). "
+            "A person approves it in the instrument's app or with approve_call on its operator endpoint; run this again after that"
+        )
     words = " ".join(block.text for block in got.content if getattr(block, "text", None))
     return f"{name}: {words or json.dumps(held) or 'the server gave no reason'}"
 
@@ -99,8 +112,9 @@ class Link:
     lease_s = 60.0
     longest_wait_s = 600.0
 
-    def __init__(self, url: str | ClientTransport | FastMCP,
- token: str | None = None, timeout: float = 60.0) -> None:
+    def __init__(
+        self, url: str | ClientTransport | FastMCP, token: str | None = None, timeout: float = 60.0
+    ) -> None:
         self.url, self.timeout = url, timeout
         self.headers, self.renewing = Headers(token), None
         if not isinstance(url, str):
@@ -142,7 +156,9 @@ class Link:
                     break  # nothing listens there, so SSE will not answer either
         ready.set_exception(first)
 
-    def _wait(self, future: Future, what: str, limit: float, doubt: str = "", stop: Event | None = None) -> Any:
+    def _wait(
+        self, future: Future, what: str, limit: float, doubt: str = "", stop: Event | None = None
+    ) -> Any:
         end = time.monotonic() + limit
         while True:
             try:
@@ -157,11 +173,15 @@ class Link:
                     future.cancel()
                     raise ScopeError(f"{what} gave no answer within {limit:g} s{doubt}") from None
             except Exception as problem:
-                raise ScopeError(f"{what} failed: {str(problem) or type(problem).__name__}{doubt}") from problem
+                raise ScopeError(
+                    f"{what} failed: {str(problem) or type(problem).__name__}{doubt}"
+                ) from problem
 
     def refresh(self) -> None:
         listing = asyncio.run_coroutine_threadsafe(self.client.list_tools(), self.loop)
-        self.offered = {tool.name: tool for tool in self._wait(listing, "listing the server's tools", self.timeout)}
+        self.offered = {
+            tool.name: tool for tool in self._wait(listing, "listing the server's tools", self.timeout)
+        }
 
     def alive(self) -> bool:
         if not self.thread.is_alive():
@@ -183,16 +203,27 @@ class Link:
             self.thread.join(10)
             self.loop.close()
 
-    def ask(self, name: str, args: dict[str, Any] | None = None, acts: bool = False, limit: float | None = None, stop: Event | None = None) -> CallToolResult:
+    def ask(
+        self,
+        name: str,
+        args: dict[str, Any] | None = None,
+        acts: bool = False,
+        limit: float | None = None,
+        stop: Event | None = None,
+    ) -> CallToolResult:
         if not self.thread.is_alive():
             raise ScopeError(f"the connection to {self.url} is closed")
-        future = asyncio.run_coroutine_threadsafe(self.client.call_tool(name, args or {}, raise_on_error=False), self.loop)
+        future = asyncio.run_coroutine_threadsafe(
+            self.client.call_tool(name, args or {}, raise_on_error=False), self.loop
+        )
         got = self._wait(future, name, limit or self.timeout, unsure if acts else "", stop)
         if got.is_error:
             raise ScopeError(refusal(name, got))
         return got
 
-    def call(self, name: str, args: dict[str, Any] | None = None, acts: bool = False, seconds: float = 0.0) -> Any:
+    def call(
+        self, name: str, args: dict[str, Any] | None = None, acts: bool = False, seconds: float = 0.0
+    ) -> Any:
         return refused(name, content(self.ask(name, args, acts, self.timeout + seconds)))
 
     def take_turn(self, run_id: str, what: str, stop: Event) -> None:
@@ -205,7 +236,9 @@ class Link:
             if turn["state"] != "queued":
                 raise ScopeError(f"the server ended this run's turn: {turn.get('reason', turn['state'])}")
             if time.monotonic() > end:
-                raise ScopeError(f"another run still has the microscope after {self.longest_wait_s:g} s: {turn['ahead'][0]['what']}")
+                raise ScopeError(
+                    f"another run still has the microscope after {self.longest_wait_s:g} s: {turn['ahead'][0]['what']}"
+                )
             if stop.wait(2):
                 raise Stopped("the run was stopped while it waited for the microscope")
         self.renewing = asyncio.run_coroutine_threadsafe(self._renew(asked), self.loop)

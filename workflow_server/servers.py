@@ -22,6 +22,7 @@ reserved = {name.split(".")[0] for name in roles}
 
 class ServerState(TextEnum):
     """Where the connection to one server stands."""
+
     WAITING = "waiting"
     CONNECTED = "connected"
     REFUSED = "refused"
@@ -30,6 +31,7 @@ class ServerState(TextEnum):
 
 class Origin(TextEnum):
     """Who named a server: the config file, or the app that pushed its list."""
+
     CONFIG = "config"
     APP = "app"
 
@@ -77,11 +79,19 @@ def saved_in_angstrom(app: str) -> list[dict[str, str]]:
         raise ValueError(f"Angstrom's database is not at {path}")
     db = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True, timeout=5)
     try:
-        rows = db.execute("select name, host, port, transport from mcp_server_configs order by name").fetchall()
+        rows = db.execute(
+            "select name, host, port, transport from mcp_server_configs order by name"
+        ).fetchall()
     finally:
         db.close()
-    return [{"name": name, "url": f"http://{host}:{port}/{'sse' if transport == 'sse' else 'mcp'}"} for name, host, port, transport in rows
-            if host and isinstance(port, int) and 0 < port < 65536 and transport in (None, "", "sse", "http", "streamable_http", "streamable-http")]
+    return [
+        {"name": name, "url": f"http://{host}:{port}/{'sse' if transport == 'sse' else 'mcp'}"}
+        for name, host, port, transport in rows
+        if host
+        and isinstance(port, int)
+        and 0 < port < 65536
+        and transport in (None, "", "sse", "http", "streamable_http", "streamable-http")
+    ]
 
 
 class Connected(Scope):
@@ -110,15 +120,30 @@ class Connected(Scope):
         return self.microscope.scope.info() if self.microscope else {"backend": "none", "roles": []}
 
     def tools(self) -> dict[str, Card]:
-        return {name: card for server in list(self.servers.values()) if not self.other_microscope(server) for name, card in server.tools.items()}
+        return {
+            name: card
+            for server in list(self.servers.values())
+            if not self.other_microscope(server)
+            for name, card in server.tools.items()
+        }
 
     def other_microscope(self, server: Server) -> bool:
-        return (server.instrument or bool(server.scope and server.scope.available())) and server is not self.microscope
+        return (
+            server.instrument or bool(server.scope and server.scope.available())
+        ) and server is not self.microscope
 
     def adopt(self, listed: list[Any], pushed: bool = True) -> None:
         self.pushed = self.pushed or pushed
-        fixed = {place(server.settings.url) for server in self.servers.values() if server.origin == Origin.CONFIG and server.settings.url}
-        old = {place(server.settings.url): server for server in self.servers.values() if server.origin == Origin.APP}
+        fixed = {
+            place(server.settings.url)
+            for server in self.servers.values()
+            if server.origin == Origin.CONFIG and server.settings.url
+        }
+        old = {
+            place(server.settings.url): server
+            for server in self.servers.values()
+            if server.origin == Origin.APP
+        }
         kept = {name: server for name, server in self.servers.items() if server.origin == Origin.CONFIG}
         self.skipped = []
         for one in listed[:50]:
@@ -132,13 +157,24 @@ class Connected(Scope):
                 self.skipped.append(f"{shown(url) if url else one!r}: not a valid address")
                 continue
             if parts.username or parts.password:
-                self.skipped.append(f"{shown(url)}: an address may not hold a password; add the server under servers in the config with token_env")
+                self.skipped.append(
+                    f"{shown(url)}: an address may not hold a password; add the server under servers in the config with token_env"
+                )
                 continue
-            if one.get("role") == "operator" or parts.scheme not in ("http", "https") or not parts.hostname or spot in fixed:
+            if (
+                one.get("role") == "operator"
+                or parts.scheme not in ("http", "https")
+                or not parts.hostname
+                or spot in fixed
+            ):
                 continue
             fixed.add(place(url))
             server = old.pop(place(url), None)
-            name = server.settings.name if server else slug(one.get("name"), {*kept, *(other.settings.name for other in old.values())})
+            name = (
+                server.settings.name
+                if server
+                else slug(one.get("name"), {*kept, *(other.settings.name for other in old.values())})
+            )
             server = server or Server(ServerSettings(name, url), Origin.APP)
             if one.get("needs_token") and server.state != ServerState.CONNECTED:
                 server.problem = "it needs a token; add it under servers in the config with token_env"
@@ -155,7 +191,11 @@ class Connected(Scope):
             except (ValueError, OSError, sqlite3.Error) as problem:
                 app_problem = f"the servers saved in Angstrom could not be read: {problem}"
         servers = list(self.servers.values())
-        wanted = [server for server in servers if needed is None or server.settings.name in needed or server is self.microscope]
+        wanted = [
+            server
+            for server in servers
+            if needed is None or server.settings.name in needed or server is self.microscope
+        ]
         if wanted:
             with ThreadPoolExecutor(min(8, len(wanted)), "connect") as pool:
                 list(pool.map(self._connect, wanted))
@@ -169,15 +209,21 @@ class Connected(Scope):
             why = self.servers[named].problem if named in self.servers else "it is not in the list of servers"
             problem = f"the microscope {named} is not available: {why or 'it offers no microscope roles'}"
         elif not chosen:
-            failed = "; ".join(f"{server.settings.name}: {server.problem}" for server in servers if server.problem)
+            failed = "; ".join(
+                f"{server.settings.name}: {server.problem}" for server in servers if server.problem
+            )
             problem = f"no connected server is a microscope{'; ' + failed if failed else ''}"
         else:
             problem = ""
         skipped = "; ".join(self.skipped)
-        self.problem = "; ".join(part for part in (problem, app_problem, f"servers left out: {skipped}" if skipped else "") if part)
+        self.problem = "; ".join(
+            part for part in (problem, app_problem, f"servers left out: {skipped}" if skipped else "") if part
+        )
         for server in servers:
             if server.state == ServerState.CONNECTED:
-                self.library.save_tools(server.settings.name, {} if self.other_microscope(server) else server.tools)
+                self.library.save_tools(
+                    server.settings.name, {} if self.other_microscope(server) else server.tools
+                )
 
     def _alive(self, server: Server) -> bool:
         if server.state != ServerState.CONNECTED:
@@ -209,7 +255,10 @@ class Connected(Scope):
                 return
             if about.get("role") == "operator":
                 self._drop(server)
-                server.state, server.problem = ServerState.REFUSED, "it is an operator endpoint, whose tools are for people"
+                server.state, server.problem = (
+                    ServerState.REFUSED,
+                    "it is an operator endpoint, whose tools are for people",
+                )
                 return
             server.state, server.problem = ServerState.CONNECTED, ""
             declared = {}
@@ -231,7 +280,13 @@ class Connected(Scope):
                     part.close()
             except Exception:
                 continue
-        server.link, server.scope, server.tools, server.state, server.instrument = None, None, {}, ServerState.WAITING, False
+        server.link, server.scope, server.tools, server.state, server.instrument = (
+            None,
+            None,
+            {},
+            ServerState.WAITING,
+            False,
+        )
 
     def close(self) -> None:
         for server in self.servers.values():
@@ -263,11 +318,28 @@ class Connected(Scope):
     def _use(self, name: str, args: Values, limit: float) -> Values:
         card = self.tools()[name]
         server = self.servers[card["server"]]
-        got = server.link.ask(card["tool"], {key: value for key, value in args.items() if value is not None}, acts=True, limit=limit, stop=self.stop_flag)
+        got = server.link.ask(
+            card["tool"],
+            {key: value for key, value in args.items() if value is not None},
+            acts=True,
+            limit=limit,
+            stop=self.stop_flag,
+        )
         value = refused(name, content(got))
         return {"value": value, "images": pictures(got)}
 
     def status(self) -> list[dict[str, Any]]:
 
-        return [{"name": server.settings.name, "address": server.address, "origin": server.origin, "state": server.state, "problem": server.problem,
-                 "tools": 0 if self.other_microscope(server) else len(server.tools), "in_use": server.state == ServerState.CONNECTED and not self.other_microscope(server), "roles": sorted(server.scope.available()) if server.scope else []} for server in list(self.servers.values())]
+        return [
+            {
+                "name": server.settings.name,
+                "address": server.address,
+                "origin": server.origin,
+                "state": server.state,
+                "problem": server.problem,
+                "tools": 0 if self.other_microscope(server) else len(server.tools),
+                "in_use": server.state == ServerState.CONNECTED and not self.other_microscope(server),
+                "roles": sorted(server.scope.available()) if server.scope else [],
+            }
+            for server in list(self.servers.values())
+        ]

@@ -14,11 +14,20 @@ class Backend(TextEnum):
     MCP = "mcp"
 
 
-tolerances: dict[str, float] = {"optics.focus": 1e-9, "optics.intensity": 1e-3, "optics.beam_tilt": 1e-6, "optics.beam_shift": 1e-9, "optics.image_shift": 1e-9, "aperture.c2": 1e-8, "optics.fov": 1e-10}
+tolerances: dict[str, float] = {
+    "optics.focus": 1e-9,
+    "optics.intensity": 1e-3,
+    "optics.beam_tilt": 1e-6,
+    "optics.beam_shift": 1e-9,
+    "optics.image_shift": 1e-9,
+    "aperture.c2": 1e-8,
+    "optics.fov": 1e-10,
+}
 
 
 class Scope:
     """Validated access to one instrument's roles. Subclasses implement available, _do and _get."""
+
     kind: str = ""
     unreadable: frozenset[str] = frozenset()
 
@@ -101,7 +110,9 @@ class Scope:
             now = self._get(role)
             for name, value in args.items():
                 if value is not None and abs(now[name] - value) > tolerances[role] + 0.01 * abs(value):
-                    raise ScopeError(f"{role} did not go where it was told: asked for {name} {value:.6g}, it is at {now[name]:.6g}; this is probably the end of its range")
+                    raise ScopeError(
+                        f"{role} did not go where it was told: asked for {name} {value:.6g}, it is at {now[name]:.6g}; this is probably the end of its range"
+                    )
         return gave
 
     def read(self, role: str) -> Values:
@@ -139,11 +150,20 @@ class Scope:
                     raise
                 raise ScopeError(f"{how} {role} failed: {error}") from problem
             finally:
-                self.calls.append({"how": how, "role": role, "args": args, "seconds": round(time.perf_counter() - started, 3), "error": error})
+                self.calls.append(
+                    {
+                        "how": how,
+                        "role": role,
+                        "args": args,
+                        "seconds": round(time.perf_counter() - started, 3),
+                        "error": error,
+                    }
+                )
 
 
 class DirectScope(Scope):
     """Roles on an AutoScript TEM client. It refuses any server that does not call itself a twin."""
+
     kind = Backend.DIRECT
 
     def __init__(self, microscope: Any, owned: bool = False) -> None:
@@ -152,7 +172,9 @@ class DirectScope(Scope):
         self.owned = owned
         version = str(microscope.service.autoscript.server.version)
         if "Twin" not in version:
-            raise ScopeError(f"direct mode only runs on a known simulator, and this server says it is {version!r}; use asyncroscopy's MCP server for a real microscope")
+            raise ScopeError(
+                f"direct mode only runs on a known simulator, and this server says it is {version!r}; use asyncroscopy's MCP server for a real microscope"
+            )
         self.version = version
         self.st = importlib.import_module("autoscript_tem_microscope_client.structures")
         self.en = importlib.import_module("autoscript_tem_microscope_client.enumerations")
@@ -188,7 +210,9 @@ class DirectScope(Scope):
         optics = m.optics
         if role == "acquire.image":
             self.enter("tem")
-            return self._picture(m.acquisition.acquire_camera_image(en.CameraType.BM_CETA, a["size"], a["exposure_s"]))
+            return self._picture(
+                m.acquisition.acquire_camera_image(en.CameraType.BM_CETA, a["size"], a["exposure_s"])
+            )
         if role in ("acquire.scan", "optics.fov", "beam.place", "acquire.spectrum", "acquire.diffraction"):
             return self._stem(role, a)
         if role == "optics.focus":
@@ -224,21 +248,38 @@ class DirectScope(Scope):
         elif role == "acquire.scan":
             if a["fov_m"] is not None:
                 m.optics.scan_field_of_view = a["fov_m"]
-            return self._picture(m.acquisition.acquire_stem_image(a["detector"] or en.DetectorType.HAADF, a["size"], a["dwell_s"]))
+            return self._picture(
+                m.acquisition.acquire_stem_image(
+                    a["detector"] or en.DetectorType.HAADF, a["size"], a["dwell_s"]
+                )
+            )
         elif role == "acquire.diffraction":
             lengths, before = m.optics.camera_length, m.optics.camera_length.value
             try:
-                lengths.value = min(lengths.available_values, key=lambda v: abs(v.nominal - a["camera_length_m"]))
+                lengths.value = min(
+                    lengths.available_values, key=lambda v: abs(v.nominal - a["camera_length_m"])
+                )
                 got = m.acquisition.acquire_camera_image(en.CameraType.BM_CETA, a["size"], a["exposure_s"])
             finally:
                 lengths.value = before
             volts = float(m.optics.acceleration_voltage.value)
             wavelength = 1.226426e-9 / (volts * (1 + 9.78476e-7 * volts)) ** 0.5
-            return {"image": got.data, "pixel_rad": float(got.metadata.binary_result.pixel_size.x) * wavelength, "key": ""}
+            return {
+                "image": got.data,
+                "pixel_rad": float(got.metadata.binary_result.pixel_size.x) * wavelength,
+                "key": "",
+            }
         elif role == "acquire.spectrum":
             width = 10.0
-            got = m.analysis.eds.acquire_spectrum(st.EdsAcquisitionSettings(
-                a["detector"] or en.EdsDetectorType.SUPER_X, width, 1e-6, a["exposure_s"], en.ExposureTimeType.LIVE_TIME))
+            got = m.analysis.eds.acquire_spectrum(
+                st.EdsAcquisitionSettings(
+                    a["detector"] or en.EdsDetectorType.SUPER_X,
+                    width,
+                    1e-6,
+                    a["exposure_s"],
+                    en.ExposureTimeType.LIVE_TIME,
+                )
+            )
             return {"counts": got.data, "channel_ev": width, "offset_ev": 0.0, "key": ""}
         return {}
 
@@ -258,13 +299,18 @@ class DirectScope(Scope):
             p = optics.deflectors.beam_tilt
             return {"x_rad": float(p.x), "y_rad": float(p.y)}
         if role in ("optics.beam_shift", "optics.image_shift", "aperture.c2"):
-            p = {"optics.beam_shift": lambda: optics.deflectors.beam_shift, "optics.image_shift": lambda: optics.deflectors.image_shift,
-                 "aperture.c2": lambda: optics.aperture_mechanisms.C2.position}[role]()
+            p = {
+                "optics.beam_shift": lambda: optics.deflectors.beam_shift,
+                "optics.image_shift": lambda: optics.deflectors.image_shift,
+                "aperture.c2": lambda: optics.aperture_mechanisms.C2.position,
+            }[role]()
             return {"x_m": float(p.x), "y_m": float(p.y)}
         if role == "stage.move":
             p = self.m.specimen.stage.position
-            return {name: None if value is None else float(value) for name, value in
-                    (("x_m", p.x), ("y_m", p.y), ("z_m", p.z), ("a_rad", p.a), ("b_rad", p.b))}
+            return {
+                name: None if value is None else float(value)
+                for name, value in (("x_m", p.x), ("y_m", p.y), ("z_m", p.z), ("a_rad", p.a), ("b_rad", p.b))
+            }
         if role == "beam.place":
             p = optics.paused_scan_beam_position
             return {"x": float(p.x), "y": float(p.y)}
@@ -283,7 +329,11 @@ def connect(address: str) -> "DirectScope":
 
 def plain(value: Any, limit: int | None = 40) -> Any:
     if hasattr(value, "shape") and getattr(value, "ndim", 0):
-        return {"array": list(value.shape), "mean": round(float(value.mean()), 6), "std": round(float(value.std()), 6)}
+        return {
+            "array": list(value.shape),
+            "mean": round(float(value.mean()), 6),
+            "std": round(float(value.std()), 6),
+        }
     if hasattr(value, "item"):
         return value.item()
     if isinstance(value, dict):

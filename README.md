@@ -24,7 +24,7 @@ pip install -e ".[gui]"
 pip install -e ".[notebooks]"
 ```
 
-The second line adds the workflow server window. The third adds what the notebooks need. The EDMORE twin's AutoScript client comes with EDMORE. Do not add it to this repository.
+The second line adds the workflow server window. The third adds what the notebooks need to run in an editor such as VS Code. To open them in a browser, install `jupyterlab` too. The EDMORE twin's AutoScript client comes with EDMORE. Do not add it to this repository.
 
 ## Configure
 

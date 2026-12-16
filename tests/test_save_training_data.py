@@ -22,14 +22,25 @@ class Kept(Script):
 
 def test_a_finished_conversation_is_one_line_with_its_outcome(library, scope, tmp_path):
     file = tmp_path / "turns.jsonl"
-    script = Kept(file, [("read_optics_focus", {}), ("read_optics_focus", {})], [("answer", {"good_enough": True})])
+    script = Kept(
+        file, [("read_optics_focus", {}), ("read_optics_focus", {})], [("answer", {"good_enough": True})]
+    )
     assert run(looped(library), scope, model=script)["status"] == "done"
     (line,) = TrainingLog(file).lines()
     roles = [m["role"] for m in line["messages"]]
-    assert roles == ["system", "user", "assistant", "tool", "tool", "assistant"], roles  # both tool replies follow their call
-    assert line["outcome"] == {"agent": "focus_judge", "status": "answered", "answer": {"good_enough": True, "why": ""}}
+    assert roles == ["system", "user", "assistant", "tool", "tool", "assistant"], (
+        roles
+    )  # both tool replies follow their call
+    assert line["outcome"] == {
+        "agent": "focus_judge",
+        "status": "answered",
+        "answer": {"good_enough": True, "why": ""},
+    }
     assert line["messages"][1]["content"][1]["image_url"]["url"].startswith("data:image/png;base64,")
-    assert line["messages"][2]["tool_calls"][0]["function"] == {"name": "read_optics_focus", "arguments": "{}"}
+    assert line["messages"][2]["tool_calls"][0]["function"] == {
+        "name": "read_optics_focus",
+        "arguments": "{}",
+    }
     assert line["messages"][3]["tool_call_id"] == "0" and line["tools"][0]["type"] == "function"
 
 
@@ -58,9 +69,15 @@ def test_a_failed_write_never_fails_the_run(library, scope, tmp_path):
 
 def test_lines_are_whole_when_many_threads_write(tmp_path):
     import threading
+
     file = tmp_path / "turns.jsonl"
     big = [{"role": "user", "content": "x" * 50000}]
-    threads = [threading.Thread(target=lambda: [TrainingLog(file).save("m", big, [], {"status": "answered"}) for _ in range(5)]) for _ in range(4)]
+    threads = [
+        threading.Thread(
+            target=lambda: [TrainingLog(file).save("m", big, [], {"status": "answered"}) for _ in range(5)]
+        )
+        for _ in range(4)
+    ]
     for thread in threads:
         thread.start()
     for thread in threads:

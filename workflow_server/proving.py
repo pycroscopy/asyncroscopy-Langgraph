@@ -2,6 +2,7 @@
 
 A judge runs a workflow as a task's skill on some seeds and says what it found. The judge here is the organisers'
 scorer on EDMORE's twin. A judge for another twin or microscope, such as an asyncroscopy twin, needs only the same call."""
+
 import json
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -21,8 +22,13 @@ class Judge(Protocol):
 
 
 # What the scorer of challenge 3.13 measures for each task, and the largest error that passes.
-limits = {Task.TEM_AUTOFOCUS: ("defocus_nm", 50), Task.EUCENTRIC_HEIGHT: ("end_um", 0.5), Task.CENTER_C2_APERTURE: ("end", 0.01),
-          Task.FIND_PARTICLES: ("f1", 0.4), Task.RASTER_COUNT: ("relative_error", 0.15)}
+limits = {
+    Task.TEM_AUTOFOCUS: ("defocus_nm", 50),
+    Task.EUCENTRIC_HEIGHT: ("end_um", 0.5),
+    Task.CENTER_C2_APERTURE: ("end", 0.01),
+    Task.FIND_PARTICLES: ("f1", 0.4),
+    Task.RASTER_COUNT: ("relative_error", 0.15),
+}
 
 
 def miss(task: Task, run: dict) -> float | None:
@@ -36,6 +42,7 @@ def miss(task: Task, run: dict) -> float | None:
 @dataclass(frozen=True)
 class ChallengeJudge:
     """The organisers' scorer for challenge 3.13, on the EDMORE twin whose AutoScript server is at port."""
+
     challenges: Path
     port: int = 7524
     seeds: tuple[int, ...] = (1, 2, 3)
@@ -43,9 +50,20 @@ class ChallengeJudge:
 
     def __call__(self, task: Task, library: Library, name: str) -> Verdict:
         got = score(task, library, name, self.challenges, self.port, list(self.seeds))
-        runs = [{"seed": run["seed"], "passed": bool(run["ok"]), "clean": bool(run["ok"]) and not run.get("error"),
-                 "seconds": round(run["seconds"], 1), "error": run.get("error") or "", "miss": miss(task, run),
-                 "measured": {key: value for key, value in run.items() if key not in ("seed", "ok", "seconds", "error")}} for run in got.get("runs") or []]
+        runs = [
+            {
+                "seed": run["seed"],
+                "passed": bool(run["ok"]),
+                "clean": bool(run["ok"]) and not run.get("error"),
+                "seconds": round(run["seconds"], 1),
+                "error": run.get("error") or "",
+                "miss": miss(task, run),
+                "measured": {
+                    key: value for key, value in run.items() if key not in ("seed", "ok", "seconds", "error")
+                },
+            }
+            for run in got.get("runs") or []
+        ]
         problems = list(got.get("problems") or [])
         if not runs and not problems:
             problems = ["the scorer returned no runs"]
@@ -82,11 +100,19 @@ def ship(task: Task, drafts: Drafts, name: str, outcome: Outcome) -> bool:
     every member is as it is in the repository can be shipped."""
     specs = shipped_specs()
     members = list(drafts.workflow(name).tree())
-    if not outcome.verdict.proven or any(specs.get(one.name, (None,))[0] != one.spec for one in members if drafts.latest(one.name)):
+    if not outcome.verdict.proven or any(
+        specs.get(one.name, (None,))[0] != one.spec for one in members if drafts.latest(one.name)
+    ):
         return False
     proofs = json.loads(shipped_proofs.read_text(encoding="utf-8")) if shipped_proofs.exists() else {}
-    proofs[str(task)] = {"workflow": name, "hash": drafts.workflow(name).hash(), "verdict": asdict(outcome.verdict)}
-    shipped_proofs.write_text(json.dumps(proofs, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
+    proofs[str(task)] = {
+        "workflow": name,
+        "hash": drafts.workflow(name).hash(),
+        "verdict": asdict(outcome.verdict),
+    }
+    shipped_proofs.write_text(
+        json.dumps(proofs, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n"
+    )
     return True
 
 
@@ -104,12 +130,17 @@ def improve(task: Task, drafts: Drafts, name: str) -> str:
     else:
         return ""
     spec, verdict = tries[best]
-    parts = [f"Your best draft so far is saved as {name}. Improve it; do not start again. View it, work out from the results below why it misses, "
-             f"and patch it under the same name. Keep the nodes that work. If its method cannot reach the limit, replace only the nodes of that method.\n"
-             f"Its results:\n{verdict.details()}"]
+    parts = [
+        f"Your best draft so far is saved as {name}. Improve it; do not start again. View it, work out from the results below why it misses, "
+        f"and patch it under the same name. Keep the nodes that work. If its method cannot reach the limit, replace only the nodes of that method.\n"
+        f"Its results:\n{verdict.details()}"
+    ]
     kept = set(tried(spec, 10**6).splitlines())
     for other, found in [one for i, one in enumerate(tries) if i != best and one[0] != spec][-3:]:
         changed = [line for line in tried(other, 10**6).splitlines() if line not in kept]
-        parts.append("Another version did no better. Its nodes that differ:\n" + ("\n".join(changed)[:1500] or "(only edges, inputs or outputs)")
-                     + f"\nIts results:\n{found.details()}")
+        parts.append(
+            "Another version did no better. Its nodes that differ:\n"
+            + ("\n".join(changed)[:1500] or "(only edges, inputs or outputs)")
+            + f"\nIts results:\n{found.details()}"
+        )
     return "\n\n".join(parts)

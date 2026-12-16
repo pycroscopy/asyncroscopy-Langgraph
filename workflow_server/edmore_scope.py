@@ -1,4 +1,5 @@
 """The microscope roles on EDMORE's MCP server, whose own tools reach more of the microscope than asyncroscopy's commands."""
+
 import math
 import re
 import tempfile
@@ -39,8 +40,10 @@ NOT_IMAGING = "the microscope is in diffraction mode; this role needs imaging mo
 
 def is_edmore(link: Link) -> bool:
     """Whether the server has every EDMORE tool, with the arguments used here."""
-    return all(name in link.offered and arguments <= set(link.offered[name].input_schema.get("properties") or {})
-               for name, arguments in EDMORE_TOOLS.items())
+    return all(
+        name in link.offered and arguments <= set(link.offered[name].input_schema.get("properties") or {})
+        for name, arguments in EDMORE_TOOLS.items()
+    )
 
 
 def open_scope(link: Link, device: str | None = None) -> McpScope:
@@ -64,15 +67,17 @@ class EdmoreScope(McpScope):
         """EDMORE's tools do the acting. A role that asyncroscopy's commands can read keeps that way to read it."""
         super().map_roles()
         self.move_both_tilts = self.acts.get("stage.move")
-        self.acts.update({
-            "optics.focus": self._set_focus,
-            "optics.intensity": self._set_intensity,
-            "optics.magnification": self._magnify,
-            "optics.fov": self._set_field,
-            "aperture.c2": self._move_aperture,
-            "stage.move": self._move_axes,
-            "beam.blank": self._switch_beam,
-        })
+        self.acts.update(
+            {
+                "optics.focus": self._set_focus,
+                "optics.intensity": self._set_intensity,
+                "optics.magnification": self._magnify,
+                "optics.fov": self._set_field,
+                "aperture.c2": self._move_aperture,
+                "stage.move": self._move_axes,
+                "beam.blank": self._switch_beam,
+            }
+        )
         self.reads = {
             "optics.focus": lambda: {"defocus_m": self._status()["defocus_nm"] * 1e-9},
             "stage.move": self._read_axes,
@@ -90,7 +95,9 @@ class EdmoreScope(McpScope):
         if self.local:
             self.acts["acquire.image"] = self._photograph
         else:
-            self.missing["acquire.image"] = "the raw counts come as a file on the server's computer, which is not this one"
+            self.missing["acquire.image"] = (
+                "the raw counts come as a file on the server's computer, which is not this one"
+            )
 
     def _act(self, tool: str, /, **args: Any) -> Values:
         self.call(tool, args, acts=True)
@@ -109,7 +116,9 @@ class EdmoreScope(McpScope):
 
     def _set_deflector(self, role: str, **values: float) -> Values:
         deflector, _, size, (x, y) = DEFLECTORS[role]
-        return self._act("set_deflector", name=deflector, x=values[x] / size, y=values[y] / size, relative=False)
+        return self._act(
+            "set_deflector", name=deflector, x=values[x] / size, y=values[y] / size, relative=False
+        )
 
     def _read_deflector(self, role: str) -> Values:
         deflector, unit, size, names = DEFLECTORS[role]
@@ -197,7 +206,9 @@ class EdmoreScope(McpScope):
         asked = {"size": size, "exposure_s": exposure_s, "save_tiff": str(path)}
         facts = self.call("acquire_image", asked, acts=True, seconds=2 * exposure_s)
         if not path.exists():
-            raise ScopeError(f"acquire_image did not leave its raw counts at {path}; the server must run on this computer")
+            raise ScopeError(
+                f"acquire_image did not leave its raw counts at {path}; the server must run on this computer"
+            )
         with tifffile.TiffFile(path) as file:
             page = file.pages[0]
             image = page.asarray()
@@ -206,6 +217,12 @@ class EdmoreScope(McpScope):
         if "pixel_size_nm" not in facts:
             raise ScopeError(NOT_IMAGING)
         if image.shape != (size, size):
-            raise ScopeError(f"asked for {size} x {size} pixels, but the camera gave {' x '.join(map(str, image.shape))}")
+            raise ScopeError(
+                f"asked for {size} x {size} pixels, but the camera gave {' x '.join(map(str, image.shape))}"
+            )
         written = re.search(r"<PixelSize>\s*<X>([^<]+)</X>", about)
-        return {"image": image, "pixel_m": float(written[1]) if written else facts["pixel_size_nm"] * 1e-9, "key": ""}
+        return {
+            "image": image,
+            "pixel_m": float(written[1]) if written else facts["pixel_size_nm"] * 1e-9,
+            "key": "",
+        }

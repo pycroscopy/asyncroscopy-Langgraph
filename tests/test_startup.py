@@ -30,9 +30,18 @@ def workflow_config(folder, port, **more):
 
 
 def launch(path, *extra):
-    group = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else {"start_new_session": True}
-    return subprocess.Popen([sys.executable, "-u", launcher.__file__, "--yaml", str(path), *extra], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                            text=True, **group)
+    group = (
+        {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
+        if os.name == "nt"
+        else {"start_new_session": True}
+    )
+    return subprocess.Popen(
+        [sys.executable, "-u", launcher.__file__, "--yaml", str(path), *extra],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        **group,
+    )
 
 
 def read_until_ready(process):
@@ -71,13 +80,24 @@ def test_the_server_starts_and_stops(tmp_path, port):
 def test_stopping_closes_the_run_queue(tmp_path, port):
     """A stop must unwind through serve, because that is where a running workflow puts its settings back."""
     closed = tmp_path / "closed"
-    code = ("import sys; from pathlib import Path; from workflow_server import server; from startup_scripts import workflow_server as launcher\n"
-            "close = server.RunQueue.close\n"
-            f"server.RunQueue.close = lambda self: (close(self), Path({str(closed)!r}).touch())\n"
-            "sys.exit(launcher.main(sys.argv[1:]))")
-    group = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else {"start_new_session": True}
-    process = subprocess.Popen([sys.executable, "-u", "-c", code, "--yaml", str(workflow_config(tmp_path, port))], stdout=subprocess.PIPE,
-                               stderr=subprocess.STDOUT, text=True, **group)
+    code = (
+        "import sys; from pathlib import Path; from workflow_server import server; from startup_scripts import workflow_server as launcher\n"
+        "close = server.RunQueue.close\n"
+        f"server.RunQueue.close = lambda self: (close(self), Path({str(closed)!r}).touch())\n"
+        "sys.exit(launcher.main(sys.argv[1:]))"
+    )
+    group = (
+        {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
+        if os.name == "nt"
+        else {"start_new_session": True}
+    )
+    process = subprocess.Popen(
+        [sys.executable, "-u", "-c", code, "--yaml", str(workflow_config(tmp_path, port))],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        **group,
+    )
     read_until_ready(process)
     process.send_signal(signal.CTRL_BREAK_EVENT if os.name == "nt" else signal.SIGTERM)
     text = process.communicate(timeout=30)[0]
@@ -93,12 +113,23 @@ def test_a_used_port_is_refused_and_its_owner_is_left_alone(tmp_path, port):
 
 
 def test_a_vanished_parent_stops_the_server(tmp_path, port):
-    command = [sys.executable, "-u", launcher.__file__, "--yaml", str(workflow_config(tmp_path, port)), "--stop-with-input"]
+    command = [
+        sys.executable,
+        "-u",
+        launcher.__file__,
+        "--yaml",
+        str(workflow_config(tmp_path, port)),
+        "--stop-with-input",
+    ]
     start = f"import subprocess, time; server = subprocess.Popen({command!r}, stdin=subprocess.PIPE); time.sleep(60)"
-    parent = subprocess.Popen([sys.executable, "-c", start], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    parent = subprocess.Popen(
+        [sys.executable, "-c", start], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
+    )
     read_until_ready(parent)
     parent.kill()
-    parent.communicate(timeout=30)  # ends only when the server has ended too, because it holds the same output
+    parent.communicate(
+        timeout=30
+    )  # ends only when the server has ended too, because it holds the same output
     wait_closed(port)
 
 
@@ -110,16 +141,45 @@ def qt():
 
 def test_window_edits_the_connected_servers(qt):
     from startup_guis.workflow_server import ServerWindow
+
     window = ServerWindow()
     assert window.validity.text() == "Config is valid"
     window.add_row("second_twin")
-    row = next(row for row in range(window.table.rowCount()) if window.table.item(row, 0).text() == "second_twin")
+    row = next(
+        row for row in range(window.table.rowCount()) if window.table.item(row, 0).text() == "second_twin"
+    )
     window.table.item(row, 1).setText("127.0.0.1:7649")
     assert window.raw["servers"]["second_twin"] == {"autoscript": "127.0.0.1:7649"}
-    window.show_reply({"ok": True, "microscope": "edmore_twin", "servers": [
-        {"name": "edmore_twin", "address": "x", "origin": "config", "state": "connected", "problem": "", "tools": 41, "roles": ["stage.move"]},
-        {"name": "saved", "address": "y", "origin": "app", "state": "failed", "problem": "refused", "tools": 0, "roles": []}]})
-    cells = {window.table.item(row, 0).text(): [window.table.item(row, column).text() for column in range(1, 5)] for row in range(window.table.rowCount())}
+    window.show_reply(
+        {
+            "ok": True,
+            "microscope": "edmore_twin",
+            "servers": [
+                {
+                    "name": "edmore_twin",
+                    "address": "x",
+                    "origin": "config",
+                    "state": "connected",
+                    "problem": "",
+                    "tools": 41,
+                    "roles": ["stage.move"],
+                },
+                {
+                    "name": "saved",
+                    "address": "y",
+                    "origin": "app",
+                    "state": "failed",
+                    "problem": "refused",
+                    "tools": 0,
+                    "roles": [],
+                },
+            ],
+        }
+    )
+    cells = {
+        window.table.item(row, 0).text(): [window.table.item(row, column).text() for column in range(1, 5)]
+        for row in range(window.table.rowCount())
+    }
     assert cells["edmore_twin"][1:] == ["connected", "41", "stage.move"]
     assert cells["saved"] == ["y (app)", "failed: refused", "0", ""] and "saved" not in window.raw["servers"]
     window.table.setCurrentCell(row, 0)
@@ -132,6 +192,7 @@ def test_window_edits_the_connected_servers(qt):
 
 def test_window_starts_the_server_and_closing_it_stops_it(qt, tmp_path, port):
     from startup_guis.workflow_server import ServerWindow
+
     window = ServerWindow(workflow_config(tmp_path, port))
     window.start()
     end = time.monotonic() + 40

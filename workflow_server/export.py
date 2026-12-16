@@ -13,6 +13,7 @@ Nothing is rewritten by a model. The export fails if a module imports anything o
 parts define the same top-level name, if a relative import names something no earlier module defines, or if
 the workflow has agent or tool nodes. Do not edit the files in skills/: change the source and export again.
 """
+
 import ast
 import builtins
 import hashlib
@@ -33,13 +34,53 @@ from .library import Drafts, Library, shipped
 PACKAGE = Path(__file__).parent
 MODULES = ("roles", "expressions", "steps", "scope", "walk_workflow")
 DROPPED = {"scope": {"connect"}}
-ALLOWED_IMPORTS = {"ast", "dataclasses", "enum", "importlib", "json", "math", "operator", "threading", "time", "typing", "uuid",
-                   "numpy", "scipy", "skimage"}
+ALLOWED_IMPORTS = {
+    "ast",
+    "dataclasses",
+    "enum",
+    "importlib",
+    "json",
+    "math",
+    "operator",
+    "threading",
+    "time",
+    "typing",
+    "uuid",
+    "numpy",
+    "scipy",
+    "skimage",
+}
 VENDOR = "autoscript_tem_microscope_client"
-FORBIDDEN_CALLS = {"eval", "exec", "compile", "open", "__import__", "input", "breakpoint", "globals", "locals", "vars", "getattr", "setattr"}
+FORBIDDEN_CALLS = {
+    "eval",
+    "exec",
+    "compile",
+    "open",
+    "__import__",
+    "input",
+    "breakpoint",
+    "globals",
+    "locals",
+    "vars",
+    "getattr",
+    "setattr",
+}
 TWIN_CALL = re.compile(r"\btwin\.[a-z_]")
-FORBIDDEN_ATTRIBUTES = {"get_value", "set_value", "system", "popen", "urlopen", "socket", "connect",
-                        "__builtins__", "__globals__", "__subclasses__", "__code__", "__dict__", "__import__"}
+FORBIDDEN_ATTRIBUTES = {
+    "get_value",
+    "set_value",
+    "system",
+    "popen",
+    "urlopen",
+    "socket",
+    "connect",
+    "__builtins__",
+    "__globals__",
+    "__subclasses__",
+    "__code__",
+    "__dict__",
+    "__import__",
+}
 
 
 @dataclass(frozen=True)
@@ -72,7 +113,7 @@ def top_names(tree: ast.Module) -> list[str]:
         if isinstance(node, (ast.FunctionDef, ast.ClassDef)):
             names.append(node.name)
         elif isinstance(node, (ast.Assign, ast.AnnAssign)):
-            for target in (node.targets if isinstance(node, ast.Assign) else [node.target]):
+            for target in node.targets if isinstance(node, ast.Assign) else [node.target]:
                 names += [one.id for one in ast.walk(target) if isinstance(one, ast.Name)]
     return names
 
@@ -94,7 +135,9 @@ def flatten(name: str) -> ModulePart:
     for index, node in enumerate(tree.body):
         if isinstance(node, ast.ImportFrom) and node.level:
             if node.module is None or any(alias.asname for alias in node.names):
-                raise ValueError(f"{name}.py: write relative imports as 'from .module import name', without 'as'")
+                raise ValueError(
+                    f"{name}.py: write relative imports as 'from .module import name', without 'as'"
+                )
             needs += [alias.name for alias in node.names]
         elif isinstance(node, (ast.Import, ast.ImportFrom)):
             bad = [root for root in import_roots(node) if root not in ALLOWED_IMPORTS]
@@ -105,9 +148,11 @@ def flatten(name: str) -> ModulePart:
             continue
         elif not (isinstance(node, (ast.FunctionDef, ast.ClassDef)) and node.name in DROPPED.get(name, ())):
             first = min([node.lineno, *(one.lineno for one in getattr(node, "decorator_list", []))])
-            keep.append("\n".join(lines[first - 1:node.end_lineno]))
+            keep.append("\n".join(lines[first - 1 : node.end_lineno]))
     body = "\n\n\n".join(keep)
-    return ModulePart(name, sha256(text), body, tuple(imports), tuple(needs), tuple(top_names(ast.parse(body))))
+    return ModulePart(
+        name, sha256(text), body, tuple(imports), tuple(needs), tuple(top_names(ast.parse(body)))
+    )
 
 
 def workflow_specs(workflow: Entry) -> dict[str, dict]:
@@ -116,7 +161,9 @@ def workflow_specs(workflow: Entry) -> dict[str, dict]:
         if isinstance(one, Agent):
             raise ValueError(f"{workflow.name} uses the agent {one.name}; a skill file runs without a model")
         if one.own_tools():
-            raise ValueError(f"{workflow.name} uses the tools {', '.join(sorted(one.own_tools()))}; a skill file can only use AutoScript")
+            raise ValueError(
+                f"{workflow.name} uses the tools {', '.join(sorted(one.own_tools()))}; a skill file can only use AutoScript"
+            )
         specs[one.name] = one.spec
     return specs
 
@@ -155,43 +202,68 @@ def assemble(task: Task, library: Library | None = None, workflow_name: str = ""
     parts = [flatten(name) for name in MODULES]
     functions = list(dict.fromkeys([*boundary.helpers, boundary.inputs, boundary.result]))
     edges = "\n\n\n".join(inspect.getsource(function).rstrip() for function in functions)
-    imports = joined(parts, [function.__name__ for function in functions] + ["SKILL", "WORKFLOWS", "WORKFLOW", "run"])
-    skill = {"name": task.value, "task": task.value, "instrument": "TEM", "description": boundary.description,
-             "parameters": boundary.parameters, "workflow": boundary.workflow, "workflow_hash": workflow_hash}
+    imports = joined(
+        parts, [function.__name__ for function in functions] + ["SKILL", "WORKFLOWS", "WORKFLOW", "run"]
+    )
+    skill = {
+        "name": task.value,
+        "task": task.value,
+        "instrument": "TEM",
+        "description": boundary.description,
+        "parameters": boundary.parameters,
+        "workflow": boundary.workflow,
+        "workflow_hash": workflow_hash,
+    }
     sources = {f"workflow_server/{part.name}.py": part.hash for part in parts}
     sources["workflow_server/challenge.py"] = sha256((PACKAGE / "challenge.py").read_text(encoding="utf-8"))
-    header = (f'"""Skill {task} for challenge 3.13, exported from the workflow_server workflow {boundary.workflow}.\n\n'
-              "Generated by workflow_server.export. Do not edit: change the workflow or the workflow_server source and export again.\n"
-              f"Workflow hash: {workflow_hash}\n" + "".join(f"{path}: {digest}\n" for path, digest in sources.items()) + '"""')
+    header = (
+        f'"""Skill {task} for challenge 3.13, exported from the workflow_server workflow {boundary.workflow}.\n\n'
+        "Generated by workflow_server.export. Do not edit: change the workflow or the workflow_server source and export again.\n"
+        f"Workflow hash: {workflow_hash}\n"
+        + "".join(f"{path}: {digest}\n" for path, digest in sources.items())
+        + '"""'
+    )
     chunks = [header, "\n".join(imports)]
     chunks += [f"# ---- workflow_server/{part.name}.py ----\n\n{part.body}" for part in parts]
-    chunks.append(f"# ---- the workflow ----\n\nWORKFLOW = {boundary.workflow!r}\nWORKFLOWS = json.loads({json.dumps(specs, sort_keys=True)!r})")
+    chunks.append(
+        f"# ---- the workflow ----\n\nWORKFLOW = {boundary.workflow!r}\nWORKFLOWS = json.loads({json.dumps(specs, sort_keys=True)!r})"
+    )
     chunks.append(f"# ---- workflow_server/challenge.py ----\n\n{edges}")
-    chunks.append(f"SKILL = {skill!r}\n\n\n"
-                  "def run(microscope: Any, **params: Any) -> dict[str, Any]:\n"
-                  f"    inputs = {boundary.inputs.__name__}(params)\n"
-                  "    record = run_spec(WORKFLOWS, WORKFLOW, DirectScope(microscope), inputs)\n"
-                  "    if record[\"status\"] != RunStatus.DONE:\n"
-                  "        raise RuntimeError(f\"{WORKFLOW} {record['status']}: {record['error']}\")\n"
-                  f"    return {{**{boundary.result.__name__}(record[\"outputs\"]), \"outputs\": plain(record[\"outputs\"]),\n"
-                  "            \"seconds\": record[\"seconds\"], \"role_calls\": record[\"role_calls\"]}\n")
+    chunks.append(
+        f"SKILL = {skill!r}\n\n\n"
+        "def run(microscope: Any, **params: Any) -> dict[str, Any]:\n"
+        f"    inputs = {boundary.inputs.__name__}(params)\n"
+        "    record = run_spec(WORKFLOWS, WORKFLOW, DirectScope(microscope), inputs)\n"
+        '    if record["status"] != RunStatus.DONE:\n'
+        "        raise RuntimeError(f\"{WORKFLOW} {record['status']}: {record['error']}\")\n"
+        f'    return {{**{boundary.result.__name__}(record["outputs"]), "outputs": plain(record["outputs"]),\n'
+        '            "seconds": record["seconds"], "role_calls": record["role_calls"]}\n'
+    )
     text = "\n\n\n".join(chunks)
     problems = check_skill(text)
     if problems:
         raise ValueError(f"the exported {task} fails its checks: " + "; ".join(problems))
-    return text, ExportReport(task, boundary.workflow, workflow_hash, tuple(sorted(specs)), sources, sha256(text))
+    return text, ExportReport(
+        task, boundary.workflow, workflow_hash, tuple(sorted(specs)), sources, sha256(text)
+    )
 
 
 def undefined_names(text: str) -> set[str]:
     """Names a function in text reads as globals that the module does not define, import or get from builtins."""
     table = symtable.symtable(text, "skill", "exec")
-    known = {symbol.get_name() for symbol in table.get_symbols() if symbol.is_assigned() or symbol.is_imported()} | set(dir(builtins)) | {"__builtins__", "__name__", "__file__"}
+    known = (
+        {symbol.get_name() for symbol in table.get_symbols() if symbol.is_assigned() or symbol.is_imported()}
+        | set(dir(builtins))
+        | {"__builtins__", "__name__", "__file__"}
+    )
     missing: set[str] = set()
     tables = list(table.get_children())
     while tables:
         one = tables.pop()
         tables += one.get_children()
-        missing |= {symbol.get_name() for symbol in one.get_symbols() if symbol.is_global() and symbol.is_referenced()} - known
+        missing |= {
+            symbol.get_name() for symbol in one.get_symbols() if symbol.is_global() and symbol.is_referenced()
+        } - known
     return missing
 
 
@@ -205,13 +277,28 @@ def check_skill(text: str) -> list[str]:
                 bad.append("a relative import is left")
             bad += [f"imports {root}" for root in import_roots(node) if root not in ALLOWED_IMPORTS]
         elif isinstance(node, ast.Call):
-            called = node.func.id if isinstance(node.func, ast.Name) else node.func.attr if isinstance(node.func, ast.Attribute) else ""
-            fixed_name = called in ("getattr", "setattr") and len(node.args) >= 2 and isinstance(node.args[1], ast.Constant) \
-                and isinstance(node.args[1].value, str) and not node.args[1].value.startswith("_") \
+            called = (
+                node.func.id
+                if isinstance(node.func, ast.Name)
+                else node.func.attr
+                if isinstance(node.func, ast.Attribute)
+                else ""
+            )
+            fixed_name = (
+                called in ("getattr", "setattr")
+                and len(node.args) >= 2
+                and isinstance(node.args[1], ast.Constant)
+                and isinstance(node.args[1].value, str)
+                and not node.args[1].value.startswith("_")
                 and node.args[1].value not in FORBIDDEN_ATTRIBUTES | {"import_module"}
+            )
             if called in FORBIDDEN_CALLS and not fixed_name:
                 bad.append(f"calls {called}")
-            if called == "import_module" and not (node.args and isinstance(node.args[0], ast.Constant) and str(node.args[0].value).startswith(VENDOR + ".")):
+            if called == "import_module" and not (
+                node.args
+                and isinstance(node.args[0], ast.Constant)
+                and str(node.args[0].value).startswith(VENDOR + ".")
+            ):
                 bad.append("imports a module by a name that is not a constant AutoScript module")
             if any(word.arg == "allow_pickle" for word in node.keywords):
                 bad.append("loads pickles")
@@ -224,7 +311,10 @@ def check_skill(text: str) -> list[str]:
     run = next((one for one in tree.body if isinstance(one, ast.FunctionDef) and one.name == "run"), None)
     if run is None or [a.arg for a in run.args.args] != ["microscope"] or run.args.kwarg is None:
         bad.append("needs def run(microscope, **params)")
-    if not any(isinstance(one, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "SKILL" for t in one.targets) for one in tree.body):
+    if not any(
+        isinstance(one, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "SKILL" for t in one.targets)
+        for one in tree.body
+    ):
         bad.append("needs SKILL")
     bad += [f"uses {name}, which the file does not define" for name in undefined_names(text)]
     return sorted(set(bad))
@@ -235,7 +325,9 @@ def mode_folder(task: Task) -> str:
     return next(shipped.rglob(f"{TASKS[Task(task)].workflow}.json")).parent.name
 
 
-def export(folder: str | Path = "skills", tasks: list[Task] | None = None, library: Library | None = None) -> list[ExportReport]:
+def export(
+    folder: str | Path = "skills", tasks: list[Task] | None = None, library: Library | None = None
+) -> list[ExportReport]:
     """Write one skill file per task into folder, sorted into tem and stem as the workflows are, and export.json with the hashes."""
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
@@ -253,7 +345,14 @@ def export(folder: str | Path = "skills", tasks: list[Task] | None = None, libra
     return reports
 
 
-def score(task: Task, library: Library, name: str, challenges: str | Path, port: int = 7524, seeds: Sequence[int] = range(1, 4)) -> dict:
+def score(
+    task: Task,
+    library: Library,
+    name: str,
+    challenges: str | Path,
+    port: int = 7524,
+    seeds: Sequence[int] = range(1, 4),
+) -> dict:
     """Export workflow name as the task's skill file and score that file with the organisers' scorer, on the twin at port.
 
     challenges is the folder of the MLM3_Challenges repository. Keep to the development seeds; 101-105 are the holdout.
@@ -263,14 +362,25 @@ def score(task: Task, library: Library, name: str, challenges: str | Path, port:
     try:
         text, report = assemble(task, library, name)
     except (KeyError, ValueError) as problem:
-        return {"score": 0.0, "success_rate": 0.0, "clean_success_rate": 0.0, "problems": [str(problem.args[0]) if problem.args else repr(problem)]}
+        return {
+            "score": 0.0,
+            "success_rate": 0.0,
+            "clean_success_rate": 0.0,
+            "problems": [str(problem.args[0]) if problem.args else repr(problem)],
+        }
     folder = Path(tempfile.mkdtemp(prefix="skill_"))
     (folder / f"{task}.py").write_text(text, encoding="utf-8", newline="\n")
     if str(challenges) not in sys.path:
         sys.path.insert(0, str(challenges))
     from mlm3 import skills
+
     got = skills.evaluate(str(folder), seeds, [str(task)], port)["tasks"][str(task)]
-    return {**got, "clean_success_rate": clean_rate(got.get("runs") or []), "export_hash": report.export_hash, "file": str(folder / f"{task}.py")}
+    return {
+        **got,
+        "clean_success_rate": clean_rate(got.get("runs") or []),
+        "export_hash": report.export_hash,
+        "file": str(folder / f"{task}.py"),
+    }
 
 
 def clean_rate(runs: list[dict]) -> float:

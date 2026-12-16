@@ -3,19 +3,40 @@ from typing import Any, Iterable
 
 from .roles import Rule, Rules, ValueType
 
-kinds = {"string": ValueType.STRING, "integer": ValueType.INTEGER, "number": ValueType.NUMBER, "boolean": ValueType.BOOLEAN, "array": ValueType.LIST,
-         "object": ValueType.OBJECT}
+kinds = {
+    "string": ValueType.STRING,
+    "integer": ValueType.INTEGER,
+    "number": ValueType.NUMBER,
+    "boolean": ValueType.BOOLEAN,
+    "array": ValueType.LIST,
+    "object": ValueType.OBJECT,
+}
 hidden = {"endpoint_info", "take_turn", "give_turn"}
-tool_outputs: Rules = {"value": {"type": ValueType.ANY, "unit": "", "doc": "what the tool returned; use .value.name for one field of an object"},
-                       "images": {"type": ValueType.LIST, "unit": "", "doc": "the pictures the tool returned, in display colours and not raw counts"}}
+tool_outputs: Rules = {
+    "value": {
+        "type": ValueType.ANY,
+        "unit": "",
+        "doc": "what the tool returned; use .value.name for one field of an object",
+    },
+    "images": {
+        "type": ValueType.LIST,
+        "unit": "",
+        "doc": "the pictures the tool returned, in display colours and not raw counts",
+    },
+}
 Card = dict[str, Any]
 
 
 def rule(schema: dict[str, Any], needed: bool) -> Rule:
     options = [one for one in schema.get("anyOf") or [] if one.get("type") != "null"]
     shape = {**schema, **options[0]} if len(options) == 1 else schema
-    made = {"type": kinds.get(shape.get("type"), ValueType.ANY) if isinstance(shape.get("type"), str) else ValueType.ANY, "unit": "",
-            "doc": str(schema.get("description", ""))[:300]}
+    made = {
+        "type": kinds.get(shape.get("type"), ValueType.ANY)
+        if isinstance(shape.get("type"), str)
+        else ValueType.ANY,
+        "unit": "",
+        "doc": str(schema.get("description", ""))[:300],
+    }
     for ours, theirs in (("min", "minimum"), ("max", "maximum"), ("choices", "enum")):
         if shape.get(theirs) is not None:
             made[ours] = shape[theirs]
@@ -29,11 +50,25 @@ def rule(schema: dict[str, Any], needed: bool) -> Rule:
 def tool_inputs(card: Card) -> Rules:
     schema = card["inputs"]
     needed = set(schema.get("required") or [])
-    return {name: rule(one if isinstance(one, dict) else {}, name in needed) for name, one in (schema.get("properties") or {}).items()}
+    return {
+        name: rule(one if isinstance(one, dict) else {}, name in needed)
+        for name, one in (schema.get("properties") or {}).items()
+    }
 
 
-def cards(server: str, offered: dict[str, Any], declared: dict[str, str] | None = None, exclude: Iterable[str] = ()) -> dict[str, Card]:
+def cards(
+    server: str, offered: dict[str, Any], declared: dict[str, str] | None = None, exclude: Iterable[str] = ()
+) -> dict[str, Card]:
 
-    return {f"{server}.{name}": {"name": f"{server}.{name}", "server": server, "tool": name, "description": (tool.description or "").strip(),
-                                 "inputs": tool.input_schema or {}, "role": (declared or {}).get(name, "")}
-            for name, tool in offered.items() if name not in hidden and not any(fnmatchcase(name, pattern) for pattern in exclude)}
+    return {
+        f"{server}.{name}": {
+            "name": f"{server}.{name}",
+            "server": server,
+            "tool": name,
+            "description": (tool.description or "").strip(),
+            "inputs": tool.input_schema or {},
+            "role": (declared or {}).get(name, ""),
+        }
+        for name, tool in offered.items()
+        if name not in hidden and not any(fnmatchcase(name, pattern) for pattern in exclude)
+    }

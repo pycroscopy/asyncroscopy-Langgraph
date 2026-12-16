@@ -5,6 +5,7 @@ and putting settings back. graph.Job extends it for LangGraph, agents and tools 
 here is what exported skill files use: the exporter copies this module whole, so it may import only the
 standard library and the copied modules (roles, expressions, steps, scope).
 """
+
 import math
 import time
 import uuid
@@ -28,7 +29,9 @@ class RunStatus(TextEnum):
     REFUSED = "refused"
 
 
-Edge = TypedDict("Edge", {"from": str, "to": str, "when": str | None, "otherwise": str | None, "max_visits": int | None})
+Edge = TypedDict(
+    "Edge", {"from": str, "to": str, "when": str | None, "otherwise": str | None, "max_visits": int | None}
+)
 
 
 class TraceEntry(TypedDict, total=False):
@@ -74,12 +77,16 @@ def edge_condition(edge: Edge) -> str | None:
 def next_node(edge: Edge, names: Names) -> str:
     to = edge["to"] if edge["when"] is None or evaluate(edge_condition(edge), names) else edge["otherwise"]
     if edge["max_visits"] is not None and to != END and names["visits"][to] >= edge["max_visits"]:
-        raise ScopeError(f"{to} already ran {edge['max_visits']} times, the limit on the edge from {edge['from']}")
+        raise ScopeError(
+            f"{to} already ran {edge['max_visits']} times, the limit on the edge from {edge['from']}"
+        )
     return to
 
 
 def step_limit(spec: Spec) -> int:
-    return 10 + len(spec["nodes"]) * (2 + sum(edge["max_visits"] or 0 for edge in edge_routes(spec.get("edges") or [])))
+    return 10 + len(spec["nodes"]) * (
+        2 + sum(edge["max_visits"] or 0 for edge in edge_routes(spec.get("edges") or []))
+    )
 
 
 def base_ports(node: Spec) -> tuple[Rules, Rules] | None:
@@ -95,7 +102,15 @@ def base_ports(node: Spec) -> tuple[Rules, Rules] | None:
 
 
 def is_setting(value: Any) -> bool:
-    return value is None or isinstance(value, (bool, int, float, str)) or (isinstance(value, (list, tuple)) and len(value) <= 20 and all(isinstance(one, (int, float)) for one in value))
+    return (
+        value is None
+        or isinstance(value, (bool, int, float, str))
+        or (
+            isinstance(value, (list, tuple))
+            and len(value) <= 20
+            and all(isinstance(one, (int, float)) for one in value)
+        )
+    )
 
 
 class Runner:
@@ -137,7 +152,9 @@ class Runner:
             raise
         except Exception as problem:
             entry["error"] = str(problem)
-            raise ScopeError(str(problem) if str(problem).startswith("node ") else f"node {entry['node']}: {problem}") from problem
+            raise ScopeError(
+                str(problem) if str(problem).startswith("node ") else f"node {entry['node']}: {problem}"
+            ) from problem
         finally:
             entry["seconds"] = round(time.perf_counter() - started, 3)
             self.trace.append(entry)
@@ -195,7 +212,11 @@ class Runner:
                 raise ScopeError(f"it did not return {', '.join(missing)}")
             for key, rule in gives.items():
                 value = got[key]
-                if rule.get("type") in ("number", "integer") and isinstance(value, float) and not math.isfinite(value):
+                if (
+                    rule.get("type") in ("number", "integer")
+                    and isinstance(value, float)
+                    and not math.isfinite(value)
+                ):
                     raise ScopeError(f"it gave {key} = {value}, which is not a finite number")
             return got
 
@@ -265,12 +286,27 @@ class Runner:
         return {name: fill(value, names()) for name, value in (spec.get("outputs") or {}).items()}
 
 
-def run_record(runner: Runner, one: Any, inputs: Names, tools: set[str] | None = None,
-               run_id: str | None = None, **more: Any) -> RunRecord:
+def run_record(
+    runner: Runner,
+    one: Any,
+    inputs: Names,
+    tools: set[str] | None = None,
+    run_id: str | None = None,
+    **more: Any,
+) -> RunRecord:
     """Run the workflow one as a whole run, and return the run record."""
     scope, name = runner.scope, runner.spec_of(one)["name"]
-    record: RunRecord = {"run_id": run_id or uuid.uuid4().hex[:12], "workflow": name, **more, "backend": scope.kind, "inputs": inputs,
-                         "status": RunStatus.RUNNING, "outputs": {}, "error": "", "started": time.time()}
+    record: RunRecord = {
+        "run_id": run_id or uuid.uuid4().hex[:12],
+        "workflow": name,
+        **more,
+        "backend": scope.kind,
+        "inputs": inputs,
+        "status": RunStatus.RUNNING,
+        "outputs": {},
+        "error": "",
+        "started": time.time(),
+    }
     begin, calls_before = time.perf_counter(), len(scope.calls)
     try:
         scope.begin(record["run_id"], name, tools or set())
@@ -289,15 +325,25 @@ def run_record(runner: Runner, one: Any, inputs: Names, tools: set[str] | None =
     if runner.unrestored:
         if record["status"] != RunStatus.STOPPED:
             record["status"] = RunStatus.FAILED
-        record["error"] = "; ".join([*([record["error"]] if record["error"] else []), "could not put back " + ", ".join(runner.unrestored)])
+        record["error"] = "; ".join(
+            [
+                *([record["error"]] if record["error"] else []),
+                "could not put back " + ", ".join(runner.unrestored),
+            ]
+        )
     record["seconds"] = round(time.perf_counter() - begin, 2)
     record["role_calls"] = len(scope.calls) - calls_before
     record["trace"] = runner.trace
     return record
 
 
-def run_spec(specs: dict[str, Spec], name: str, scope: Scope, inputs: Names | None = None,
-             max_seconds: float | None = None) -> RunRecord:
+def run_spec(
+    specs: dict[str, Spec],
+    name: str,
+    scope: Scope,
+    inputs: Names | None = None,
+    max_seconds: float | None = None,
+) -> RunRecord:
     """Run the workflow name from specs, a dict of workflow names to their JSON, and return the run record."""
     spec = specs[name]
     inputs = check_args(f"workflow {name}", inputs or {}, spec.get("inputs") or {})

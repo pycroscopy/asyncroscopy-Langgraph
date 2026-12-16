@@ -5,15 +5,46 @@ from typing import Any, Iterator
 
 Names = dict[str, Any]
 
-functions = {"abs": abs, "min": min, "max": max, "len": len, "round": round, "sum": sum, "int": int, "float": float,
-             "sqrt": math.sqrt, "sin": math.sin, "cos": math.cos, "log": math.log, "hypot": math.hypot, "radians": math.radians,
-             "degrees": math.degrees, "isfinite": math.isfinite}
+functions = {
+    "abs": abs,
+    "min": min,
+    "max": max,
+    "len": len,
+    "round": round,
+    "sum": sum,
+    "int": int,
+    "float": float,
+    "sqrt": math.sqrt,
+    "sin": math.sin,
+    "cos": math.cos,
+    "log": math.log,
+    "hypot": math.hypot,
+    "radians": math.radians,
+    "degrees": math.degrees,
+    "isfinite": math.isfinite,
+}
 constants = {"pi": math.pi, "true": True, "false": False, "none": None}
-operators = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv,
-             ast.FloorDiv: operator.floordiv, ast.Mod: operator.mod, ast.USub: operator.neg, ast.UAdd: operator.pos,
-             ast.Not: operator.not_, ast.Lt: operator.lt, ast.LtE: operator.le, ast.Gt: operator.gt, ast.GtE: operator.ge,
-             ast.Eq: operator.eq, ast.NotEq: operator.ne, ast.In: lambda a, b: a in b, ast.NotIn: lambda a, b: a not in b,
-             ast.Is: operator.is_, ast.IsNot: operator.is_not}
+operators = {
+    ast.Add: operator.add,
+    ast.Sub: operator.sub,
+    ast.Mult: operator.mul,
+    ast.Div: operator.truediv,
+    ast.FloorDiv: operator.floordiv,
+    ast.Mod: operator.mod,
+    ast.USub: operator.neg,
+    ast.UAdd: operator.pos,
+    ast.Not: operator.not_,
+    ast.Lt: operator.lt,
+    ast.LtE: operator.le,
+    ast.Gt: operator.gt,
+    ast.GtE: operator.ge,
+    ast.Eq: operator.eq,
+    ast.NotEq: operator.ne,
+    ast.In: lambda a, b: a in b,
+    ast.NotIn: lambda a, b: a not in b,
+    ast.Is: operator.is_,
+    ast.IsNot: operator.is_not,
+}
 
 
 class NotReady(KeyError):
@@ -24,7 +55,7 @@ class NotReady(KeyError):
 def power(a: float, b: float) -> float:
     if abs(b) > 16 or abs(a) > 1e100:
         raise ValueError("the power in this expression is too large")
-    return a ** b
+    return a**b
 
 
 def is_expression(value: Any) -> bool:
@@ -67,12 +98,16 @@ def solve(node: ast.AST, names: Names) -> Any:
         if isinstance(node.slice, ast.Slice):
             if node.slice.step is not None:
                 raise ValueError(f"{ast.unparse(node)}: a slice cannot have a step")
-            ends = [None if part is None else solve(part, names) for part in (node.slice.lower, node.slice.upper)]
-            return value[ends[0]:ends[1]]
+            ends = [
+                None if part is None else solve(part, names) for part in (node.slice.lower, node.slice.upper)
+            ]
+            return value[ends[0] : ends[1]]
         key = solve(node.slice, names)
         if hasattr(value, "ndim") and not isinstance(key, int):
             raise ValueError(f"{ast.unparse(node)}: an array takes one whole number as index")
-        written = isinstance(node.slice, ast.Constant) or (isinstance(node.slice, ast.UnaryOp) and isinstance(node.slice.operand, ast.Constant))
+        written = isinstance(node.slice, ast.Constant) or (
+            isinstance(node.slice, ast.UnaryOp) and isinstance(node.slice.operand, ast.Constant)
+        )
         if isinstance(key, int) and key < 0 and not written and not isinstance(value, dict):
             raise NotReady(f"{ast.unparse(node)} is not there yet: the index came out as {key}")
         if isinstance(value, dict):
@@ -88,7 +123,9 @@ def solve(node: ast.AST, names: Names) -> Any:
         if isinstance(node.op, ast.Pow):
             return power(left, right)
         if type(node.op) in operators:
-            if isinstance(node.op, ast.Mult) and (isinstance(left, (str, list, tuple)) or isinstance(right, (str, list, tuple))):
+            if isinstance(node.op, ast.Mult) and (
+                isinstance(left, (str, list, tuple)) or isinstance(right, (str, list, tuple))
+            ):
                 raise ValueError("an expression can only multiply numbers")
             if isinstance(node.op, ast.Mod) and isinstance(left, str):
                 raise ValueError("an expression cannot format text")
@@ -114,7 +151,9 @@ def solve(node: ast.AST, names: Names) -> Any:
         return solve(node.body if solve(node.test, names) else node.orelse, names)
     elif isinstance(node, (ast.List, ast.Tuple)):
         return [solve(part, names) for part in node.elts]
-    elif isinstance(node, ast.Dict) and all(isinstance(key, ast.Constant) and isinstance(key.value, str) for key in node.keys):
+    elif isinstance(node, ast.Dict) and all(
+        isinstance(key, ast.Constant) and isinstance(key.value, str) for key in node.keys
+    ):
         return {key.value: solve(part, names) for key, part in zip(node.keys, node.values)}  # type: ignore[union-attr]
     elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and not node.keywords:
         if node.func.id == "first":
@@ -126,7 +165,9 @@ def solve(node: ast.AST, names: Names) -> Any:
             raise NotReady(f"{ast.unparse(node)}: none of these is there yet")
         if node.func.id in functions:
             return functions[node.func.id](*[solve(part, names) for part in node.args])
-        raise ValueError(f"an expression cannot call {node.func.id}; it can call first, {', '.join(functions)}")
+        raise ValueError(
+            f"an expression cannot call {node.func.id}; it can call first, {', '.join(functions)}"
+        )
     raise ValueError(f"an expression cannot use {ast.unparse(node)!r}")
 
 
@@ -144,23 +185,50 @@ def fill(value: Any, names: Names) -> Any:
     return value
 
 
-allowed = (ast.Constant, ast.Name, ast.Attribute, ast.Subscript, ast.Slice, ast.BinOp, ast.UnaryOp, ast.BoolOp, ast.Compare,
-           ast.IfExp, ast.List, ast.Tuple, ast.Dict, ast.Call, ast.operator, ast.unaryop, ast.boolop, ast.cmpop, ast.expr_context)
+allowed = (
+    ast.Constant,
+    ast.Name,
+    ast.Attribute,
+    ast.Subscript,
+    ast.Slice,
+    ast.BinOp,
+    ast.UnaryOp,
+    ast.BoolOp,
+    ast.Compare,
+    ast.IfExp,
+    ast.List,
+    ast.Tuple,
+    ast.Dict,
+    ast.Call,
+    ast.operator,
+    ast.unaryop,
+    ast.boolop,
+    ast.cmpop,
+    ast.expr_context,
+)
 
 
 def references(text: str) -> list[tuple[str, list[str], bool]]:
     found: list[tuple[str, list[str], bool]] = []
 
     def walk(node: ast.AST, sheltered: bool) -> None:
-        if not isinstance(node, allowed) or isinstance(node, ast.Dict) and not all(isinstance(key, ast.Constant) and isinstance(key.value, str) for key in node.keys):
-            raise ValueError(f"an expression cannot use {ast.unparse(node)!r}; it can use names, numbers, text, lists, "
-                             "dicts with text keys, arithmetic, comparisons, and, or, not, x if c else y, and calls")
+        if (
+            not isinstance(node, allowed)
+            or isinstance(node, ast.Dict)
+            and not all(isinstance(key, ast.Constant) and isinstance(key.value, str) for key in node.keys)
+        ):
+            raise ValueError(
+                f"an expression cannot use {ast.unparse(node)!r}; it can use names, numbers, text, lists, "
+                "dicts with text keys, arithmetic, comparisons, and, or, not, x if c else y, and calls"
+            )
         if isinstance(node, ast.Call):
             if node.keywords:
                 raise ValueError(f"an expression cannot name arguments: {ast.unparse(node)!r}")
             called = node.func.id if isinstance(node.func, ast.Name) else ast.unparse(node.func)
             if called != "first" and called not in functions:
-                raise ValueError(f"an expression cannot call {called}; it can call first, {', '.join(functions)}")
+                raise ValueError(
+                    f"an expression cannot call {called}; it can call first, {', '.join(functions)}"
+                )
             for part in node.args:
                 walk(part, sheltered or called == "first")
             return

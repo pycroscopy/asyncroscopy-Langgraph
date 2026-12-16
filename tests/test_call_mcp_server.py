@@ -18,8 +18,14 @@ def sse_server_at_mcp() -> str:
 
     with socket.create_server(("127.0.0.1", 0)) as plug:
         port = plug.getsockname()[1]
-    threading.Thread(daemon=True, target=lambda: anyio.run(lambda: server.run_http_async(
-        transport="sse", host="127.0.0.1", port=port, path="/mcp", show_banner=False))).start()
+    threading.Thread(
+        daemon=True,
+        target=lambda: anyio.run(
+            lambda: server.run_http_async(
+                transport="sse", host="127.0.0.1", port=port, path="/mcp", show_banner=False
+            )
+        ),
+    ).start()
     for _ in range(100):
         try:
             socket.create_connection(("127.0.0.1", port), 0.2).close()
@@ -42,6 +48,7 @@ def test_a_closed_port_is_not_tried_again_over_sse():
     import pytest
 
     from workflow_server.roles import ScopeError
+
     with socket.create_server(("127.0.0.1", 0)) as plug:
         port = plug.getsockname()[1]
     started = time.monotonic()
@@ -53,10 +60,14 @@ def test_a_closed_port_is_not_tried_again_over_sse():
 
 def test_a_reply_that_holds_only_an_error_is_a_failure():
     import pytest
+
     from workflow_server.call_mcp_server import refused
     from workflow_server.roles import ScopeError
+
     with pytest.raises(ScopeError, match="eds_identify_elements said it failed: ValueError: no peaks"):
-        refused("eds_identify_elements", {"error": {"code": "analysis_failed", "message": "ValueError: no peaks"}})
+        refused(
+            "eds_identify_elements", {"error": {"code": "analysis_failed", "message": "ValueError: no peaks"}}
+        )
     with pytest.raises(ScopeError, match="said it failed: busy"):
         refused("tool", {"ok": False, "error": "busy"})
     assert refused("tool", {"error_ev": 3.0, "peaks": []}) == {"error_ev": 3.0, "peaks": []}

@@ -6,6 +6,7 @@ its tools (in its tool action_space), those units are used. Otherwise the units 
 
 edmore_scope.EdmoreScope adds the tools that only EDMORE's server has.
 """
+
 import math
 from dataclasses import dataclass
 from functools import partial
@@ -24,6 +25,7 @@ from .tiled_data import TiledData
 @dataclass(frozen=True)
 class Setting:
     """One thing to set and read back: its two tools, and its values in the order the tools take them, each with its usual unit."""
+
     set_tool: str
     get_tool: str  # get_parameters, when the setting has no tool of its own to read it
     values: dict[str, str]
@@ -35,33 +37,65 @@ SETTINGS = {
     "optics.focus": Setting("set_defocus", "get_defocus", {"defocus_m": "m"}),
     "optics.fov": Setting("set_fov", "get_fov", {"fov_m": "m"}),
     "optics.image_shift": Setting("set_image_shift", "get_image_shift", {"x_m": "m", "y_m": "m"}),
-    "optics.beam_tilt": Setting("set_beam_tilt", "get_beam_tilt", {"x_rad": "rad", "y_rad": "rad"}, unit_varies=True),
+    "optics.beam_tilt": Setting(
+        "set_beam_tilt", "get_beam_tilt", {"x_rad": "rad", "y_rad": "rad"}, unit_varies=True
+    ),
     "optics.intensity": Setting("set_intensity", "get_parameters", {"intensity": ""}),
     "optics.magnification": Setting("set_magnification", "get_parameters", {"magnification": ""}),
-    "stage.move": Setting("move_stage", "get_stage", {"x_m": "m", "y_m": "m", "z_m": "m", "a_rad": "deg", "b_rad": "deg"}),
+    "stage.move": Setting(
+        "move_stage", "get_stage", {"x_m": "m", "y_m": "m", "z_m": "m", "a_rad": "deg", "b_rad": "deg"}
+    ),
     # what acquire.scan and acquire.spectrum set first
     "imsize": Setting("set_imsize", "get_imsize", {"size": "px"}),
     "dwell_time": Setting("set_dwell_time", "get_dwell_time", {"dwell_s": "s"}),
     "eds_exposure_time": Setting("set_eds_exposure_time", "get_eds_exposure_time", {"exposure_s": "s"}),
 }
 # The scan and EDS settings can be on a device of their own, beside the microscope.
-SHARED_COMMANDS = {"set_imsize", "get_imsize", "set_dwell_time", "get_dwell_time", "set_scan_region",
-                   "set_eds_exposure_time", "get_eds_exposure_time"}
-OTHER_COMMANDS = {"place_beam", "blank_beam", "unblank_beam", "acquire_scanned_image", "acquire_spectrum",
-                  "acquire_camera_image", "acquire_diffraction_image"}
-COMMANDS = SHARED_COMMANDS | OTHER_COMMANDS | {tool for one in SETTINGS.values() for tool in (one.set_tool, one.get_tool)}
+SHARED_COMMANDS = {
+    "set_imsize",
+    "get_imsize",
+    "set_dwell_time",
+    "get_dwell_time",
+    "set_scan_region",
+    "set_eds_exposure_time",
+    "get_eds_exposure_time",
+}
+OTHER_COMMANDS = {
+    "place_beam",
+    "blank_beam",
+    "unblank_beam",
+    "acquire_scanned_image",
+    "acquire_spectrum",
+    "acquire_camera_image",
+    "acquire_diffraction_image",
+}
+COMMANDS = (
+    SHARED_COMMANDS
+    | OTHER_COMMANDS
+    | {tool for one in SETTINGS.values() for tool in (one.set_tool, one.get_tool)}
+)
 
 # Each unit as the SI unit of the same quantity, and its size in that SI unit.
 UNITS = {
-    "m": ("m", 1.0), "mm": ("m", 1e-3), "um": ("m", 1e-6), "nm": ("m", 1e-9), "pm": ("m", 1e-12),
-    "rad": ("rad", 1.0), "mrad": ("rad", 1e-3), "deg": ("rad", math.pi / 180),
-    "s": ("s", 1.0), "ms": ("s", 1e-3), "us": ("s", 1e-6), "ns": ("s", 1e-9),
+    "m": ("m", 1.0),
+    "mm": ("m", 1e-3),
+    "um": ("m", 1e-6),
+    "nm": ("m", 1e-9),
+    "pm": ("m", 1e-12),
+    "rad": ("rad", 1.0),
+    "mrad": ("rad", 1e-3),
+    "deg": ("rad", math.pi / 180),
+    "s": ("s", 1.0),
+    "ms": ("s", 1e-3),
+    "us": ("s", 1e-6),
+    "ns": ("s", 1e-9),
     "px": ("px", 1.0),
 }
 
 
 class McpScope(Scope):
     """One microscope behind an MCP server. A subclass overrides map_roles to offer more roles."""
+
     kind = Backend.MCP
 
     def __init__(self, link: Link | str | FastMCP, device: str | None = None, timeout: float = 60.0) -> None:
@@ -82,7 +116,11 @@ class McpScope(Scope):
         except BaseException:
             self.close()
             raise
-        self.missing = {role: self.missing.get(role, "the server has no tool for it") for role in roles if role not in self.acts}
+        self.missing = {
+            role: self.missing.get(role, "the server has no tool for it")
+            for role in roles
+            if role not in self.acts
+        }
 
     # ---- what every scope does ----
 
@@ -98,8 +136,14 @@ class McpScope(Scope):
         return {role for role in self.acts if roles[role].can_read} - set(self.reads)
 
     def info(self) -> Values:
-        return {**super().info(), "url": str(self.url), "device": self.device, "simulated": self.simulated,
-                "unreadable": sorted(self.unreadable), "missing": dict(sorted(self.missing.items()))}
+        return {
+            **super().info(),
+            "url": str(self.url),
+            "device": self.device,
+            "simulated": self.simulated,
+            "unreadable": sorted(self.unreadable),
+            "missing": dict(sorted(self.missing.items())),
+        }
 
     def begin(self, run_id: str, what: str, tools: Any = ()) -> None:
         if self.owned:
@@ -131,7 +175,9 @@ class McpScope(Scope):
         """What the server itself says each of its tools is for."""
         return {tool: action["role"] for tool, action in self.published.items()}
 
-    def call(self, tool: str, args: dict[str, Any] | None = None, acts: bool = False, seconds: float = 0.0) -> Any:
+    def call(
+        self, tool: str, args: dict[str, Any] | None = None, acts: bool = False, seconds: float = 0.0
+    ) -> Any:
         """Call a tool by its whole name. seconds is how much longer than usual it may take."""
         return self.link.call(tool, args, acts, seconds)
 
@@ -167,12 +213,18 @@ class McpScope(Scope):
 
     def _choose_device(self, found: dict[str, dict[str, str]]) -> str | None:
         """The device that is the microscope: the one asked for, or the only one with a command that acts."""
-        acting = [command for command in found if command not in SHARED_COMMANDS and not command.startswith("get_")]
+        acting = [
+            command for command in found if command not in SHARED_COMMANDS and not command.startswith("get_")
+        ]
         devices = sorted({device for command in acting for device in found[command]})
         if self.device is None and len(devices) > 1:
-            raise ScopeError(f"more than one device here could be the microscope: {', '.join(devices)}; choose one with device=")
+            raise ScopeError(
+                f"more than one device here could be the microscope: {', '.join(devices)}; choose one with device="
+            )
         if self.device is not None and self.device not in devices:
-            raise ScopeError(f"this server has no microscope called {self.device}; it has {', '.join(devices) or 'none'}")
+            raise ScopeError(
+                f"this server has no microscope called {self.device}; it has {', '.join(devices) or 'none'}"
+            )
         return self.device or next(iter(devices), None)
 
     def _find_data(self, timeout: float) -> TiledData | None:
@@ -204,27 +256,50 @@ class McpScope(Scope):
     def _map_beam(self) -> None:
         reported = self._parameters()
         if self._offer("beam.place", ["place_beam"], self._place_beam) and "beam_position" in reported:
-            self.reads["beam.place"] = lambda: dict(zip(("x", "y"), self.command("get_parameters")["beam_position"]))
-        if self._offer("beam.blank", ["blank_beam", "unblank_beam"], self._blank_beam) and "beam_blanked" in reported:
-            self.reads["beam.blank"] = lambda: {"blanked": bool(self.command("get_parameters")["beam_blanked"])}
+            self.reads["beam.place"] = lambda: dict(
+                zip(("x", "y"), self.command("get_parameters")["beam_position"])
+            )
+        if (
+            self._offer("beam.blank", ["blank_beam", "unblank_beam"], self._blank_beam)
+            and "beam_blanked" in reported
+        ):
+            self.reads["beam.blank"] = lambda: {
+                "blanked": bool(self.command("get_parameters")["beam_blanked"])
+            }
 
     def _map_acquisitions(self) -> None:
         """Offer the scan and the spectrum. The camera roles stay missing, because no tool sets the camera's size and exposure."""
-        for role, command in (("acquire.image", "acquire_camera_image"), ("acquire.diffraction", "acquire_diffraction_image")):
-            self.missing[role] = ("the server has no tool that sets the camera's size and exposure" if command in self.commands
-                                  else f"the server has no {command}")
+        for role, command in (
+            ("acquire.image", "acquire_camera_image"),
+            ("acquire.diffraction", "acquire_diffraction_image"),
+        ):
+            self.missing[role] = (
+                "the server has no tool that sets the camera's size and exposure"
+                if command in self.commands
+                else f"the server has no {command}"
+            )
         if not self.data:
             for role in ("acquire.scan", "acquire.spectrum", "acquire.image"):
-                self.missing[role] = "the server gives a preview picture and no address to read the counts from"
+                self.missing[role] = (
+                    "the server gives a preview picture and no address to read the counts from"
+                )
             return
         scan_commands = ["acquire_scanned_image", "set_dwell_time", "get_dwell_time", "set_fov", "get_fov"]
-        if "set_imsize" in self.commands or "imsize" not in self._parameters():  # else the size is fixed, and reported
+        if (
+            "set_imsize" in self.commands or "imsize" not in self._parameters()
+        ):  # else the size is fixed, and reported
             scan_commands += ["set_imsize", "get_imsize"]
         self._offer("acquire.scan", scan_commands, self._scan, uses=["imsize", "dwell_time", "optics.fov"])
-        self._offer("acquire.spectrum", ["acquire_spectrum", "set_eds_exposure_time", "get_eds_exposure_time"], self._spectrum,
-                    uses=["eds_exposure_time"])
+        self._offer(
+            "acquire.spectrum",
+            ["acquire_spectrum", "set_eds_exposure_time", "get_eds_exposure_time"],
+            self._spectrum,
+            uses=["eds_exposure_time"],
+        )
 
-    def _offer(self, role: str, needs: list[str], act: Callable[..., Values], uses: list[str] | None = None) -> bool:
+    def _offer(
+        self, role: str, needs: list[str], act: Callable[..., Values], uses: list[str] | None = None
+    ) -> bool:
         """Offer role when the server has every command in needs, and units that can be converted for every setting in uses."""
         lacking = [command for command in needs if command not in self.commands]
         if lacking:
@@ -263,9 +338,13 @@ class McpScope(Scope):
         if told is None and setting.unit_varies:
             told = self._unit_in_words(tool)
         units = usual if told is None else [told] * len(usual) if isinstance(told, str) else told
-        known = len(units) == len(usual) and all(unit in UNITS and UNITS[unit][0] == UNITS[wanted][0] for unit, wanted in zip(units, usual))
+        known = len(units) == len(usual) and all(
+            unit in UNITS and UNITS[unit][0] == UNITS[wanted][0] for unit, wanted in zip(units, usual)
+        )
         if not known:
-            raise ScopeError(f"{tool} works in {', '.join(dict.fromkeys(units))}, which cannot be turned into SI units")
+            raise ScopeError(
+                f"{tool} works in {', '.join(dict.fromkeys(units))}, which cannot be turned into SI units"
+            )
         return [UNITS[unit][1] for unit in units]
 
     def _told_units(self, command: str) -> str | list[str] | None:
@@ -286,7 +365,10 @@ class McpScope(Scope):
     def _write_setting(self, name: str, values: list[float]) -> None:
         command = SETTINGS[name].set_tool
         # a whole number, such as a size in pixels, must stay one
-        scaled = [value if scale == 1 else value / scale for value, scale in zip(values, self._scales(name, command))]
+        scaled = [
+            value if scale == 1 else value / scale
+            for value, scale in zip(values, self._scales(name, command))
+        ]
         self.command(command, scaled if len(SETTINGS[name].values) > 1 else scaled[0], acts=True)
 
     def _read_setting(self, name: str) -> Values:
@@ -295,9 +377,14 @@ class McpScope(Scope):
             return {value: self._reported(value) for value in setting.values}
         got = self.command(setting.get_tool)
         if got is None:
-            raise ScopeError(f"{self.commands[setting.get_tool]} gave no value in this mode of the microscope")
+            raise ScopeError(
+                f"{self.commands[setting.get_tool]} gave no value in this mode of the microscope"
+            )
         numbers = got if isinstance(got, list) else [got]
-        read = {value: one * scale for value, one, scale in zip(setting.values, numbers, self._scales(name, setting.get_tool))}
+        read = {
+            value: one * scale
+            for value, one, scale in zip(setting.values, numbers, self._scales(name, setting.get_tool))
+        }
         return {**dict.fromkeys(setting.values), **read}  # an axis this stage does not have is None
 
     def _set_and_check(self, name: str, value: float) -> None:
@@ -306,7 +393,9 @@ class McpScope(Scope):
         got = next(iter(self._read_setting(name).values()))
         if not math.isclose(got, value, rel_tol=1e-3):
             what = SETTINGS[name].set_tool.removeprefix("set_")
-            raise ScopeError(f"asked for {what} {value:g}, but the microscope reports {got:g}; nothing was acquired")
+            raise ScopeError(
+                f"asked for {what} {value:g}, but the microscope reports {got:g}; nothing was acquired"
+            )
 
     def _parameters(self) -> Values:
         """The server's get_parameters, or nothing when it has none or cannot answer in the microscope's present mode."""
@@ -331,7 +420,9 @@ class McpScope(Scope):
             return {}
         if "NaN on an axis leaves it" in (self.offered[self.commands["move_stage"]].description or ""):
             scales = self._scales("stage.move", "move_stage")
-            position = ["NaN" if value is None else value / scale for value, scale in zip(axes.values(), scales)]
+            position = [
+                "NaN" if value is None else value / scale for value, scale in zip(axes.values(), scales)
+            ]
             self.command("move_stage", position, acts=True)
             return {}
         here = self._read_setting("stage.move")
@@ -360,7 +451,9 @@ class McpScope(Scope):
         key = self.command("acquire_scanned_image", detectors, acts=True, seconds=2 * size * size * dwell_s)
         image, facts = self.data.read(key)
         if image.shape != (size, size):
-            raise ScopeError(f"asked for {size} x {size} pixels, but {key} has {' x '.join(map(str, image.shape))}")
+            raise ScopeError(
+                f"asked for {size} x {size} pixels, but {key} has {' x '.join(map(str, image.shape))}"
+            )
         if "pixel_size_m" in facts:
             pixel_m = self._fact(key, facts, "pixel_size_m")
         else:  # some servers keep only the field, and the scan is square
@@ -373,7 +466,9 @@ class McpScope(Scope):
             return
         fixed = round(self._reported("imsize"))
         if size != fixed:
-            raise ScopeError(f"this server scans {fixed} x {fixed} pixels and has no tool to change that; ask for size {fixed}")
+            raise ScopeError(
+                f"this server scans {fixed} x {fixed} pixels and has no tool to change that; ask for size {fixed}"
+            )
 
     def _spectrum(self, exposure_s: float, detector: str | None) -> Values:
         detector = (detector or "eds").lower()
@@ -382,8 +477,12 @@ class McpScope(Scope):
         self._set_and_check("eds_exposure_time", exposure_s)
         key = self.command("acquire_spectrum", detector, acts=True, seconds=2 * exposure_s)
         counts, facts = self.data.read(key)
-        return {"counts": counts, "channel_ev": self._fact(key, facts, "energy_dispersion_ev"),
-                "offset_ev": self._fact(key, facts, "energy_offset_ev"), "key": key}
+        return {
+            "counts": counts,
+            "channel_ev": self._fact(key, facts, "energy_dispersion_ev"),
+            "offset_ev": self._fact(key, facts, "energy_offset_ev"),
+            "key": key,
+        }
 
     @staticmethod
     def _fact(key: str, facts: dict[str, Any], name: str) -> float:

@@ -11,8 +11,12 @@ import yaml
 name_rule = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
 default_port = 8006
 tops = {"app", "mcp", "library", "microscope", "servers", "agent", "search"}
-keys = {"mcp": {"name", "http_host", "http_port", "allow_network"}, "library": {"database"},
-        "agent": {"url", "model", "key_env", "max_turns", "timeout_s", "context", "training_data"}, "search": {"url", "model"}}
+keys = {
+    "mcp": {"name", "http_host", "http_port", "allow_network"},
+    "library": {"database"},
+    "agent": {"url", "model", "key_env", "max_turns", "timeout_s", "context", "training_data"},
+    "search": {"url", "model"},
+}
 server_keys = {"url", "autoscript", "token_env", "device", "enabled", "exclude"}
 
 
@@ -29,7 +33,9 @@ class ServerSettings:
         if not self.token_env:
             return None
         if not os.environ.get(self.token_env):
-            raise ValueError(f"server {self.name} needs a token in the environment variable {self.token_env}, which is not set")
+            raise ValueError(
+                f"server {self.name} needs a token in the environment variable {self.token_env}, which is not set"
+            )
         return os.environ[self.token_env]
 
 
@@ -73,12 +79,16 @@ def is_loopback(host: Any) -> bool:
 
 def server_settings(name: Any, given: Any) -> ServerSettings:
     if not name_rule.match(str(name)):
-        raise ValueError(f"server name {name!r} must be lowercase letters, digits and underscores, starting with a letter")
+        raise ValueError(
+            f"server name {name!r} must be lowercase letters, digits and underscores, starting with a letter"
+        )
     if not isinstance(given, dict):
         raise ValueError(f"server {name} must have url, or autoscript for a simulator")
     extra = sorted(set(given) - server_keys)
     if extra:
-        raise ValueError(f"server {name} has unknown keys {', '.join(extra)}; it takes {', '.join(sorted(server_keys))}")
+        raise ValueError(
+            f"server {name} has unknown keys {', '.join(extra)}; it takes {', '.join(sorted(server_keys))}"
+        )
     url, autoscript = str(given.get("url") or "").strip(), str(given.get("autoscript") or "").strip()
     if bool(url) == bool(autoscript):
         raise ValueError(f"server {name} needs either url or autoscript")
@@ -87,13 +97,22 @@ def server_settings(name: Any, given: Any) -> ServerSettings:
         if parts.scheme not in ("http", "https") or not parts.hostname:
             raise ValueError(f"server {name}: {url!r} is not an http address")
         if parts.username or parts.password:
-            raise ValueError(f"server {name}: put the token in an environment variable and name it in token_env, not in the address")
+            raise ValueError(
+                f"server {name}: put the token in an environment variable and name it in token_env, not in the address"
+            )
     elif not re.match(r"^[^:/\s]+:\d{1,5}$", autoscript):
         raise ValueError(f"server {name}: autoscript must be HOST:PORT, not {autoscript!r}")
     exclude = given.get("exclude") or []
     if not isinstance(exclude, list) or not all(isinstance(one, str) for one in exclude):
         raise ValueError(f"server {name}: exclude must be a list of tool names; * stands for any letters")
-    return ServerSettings(str(name), url, autoscript, str(given.get("token_env") or ""), str(given.get("device") or ""), tuple(exclude))
+    return ServerSettings(
+        str(name),
+        url,
+        autoscript,
+        str(given.get("token_env") or ""),
+        str(given.get("device") or ""),
+        tuple(exclude),
+    )
 
 
 def section(raw: dict[str, Any], name: str, problems: list[str]) -> dict[str, Any]:
@@ -103,13 +122,25 @@ def section(raw: dict[str, Any], name: str, problems: list[str]) -> dict[str, An
         return {}
     extra = sorted(set(value) - keys[name])
     if extra:
-        problems.append(f"{name} has unknown keys {', '.join(extra)}; it takes {', '.join(sorted(keys[name]))}")
-    return {key: item for key, item in value.items() if key in keys[name] and (item not in (None, "") or (name, key, item) == ("search", "model", ""))}
+        problems.append(
+            f"{name} has unknown keys {', '.join(extra)}; it takes {', '.join(sorted(keys[name]))}"
+        )
+    return {
+        key: item
+        for key, item in value.items()
+        if key in keys[name] and (item not in (None, "") or (name, key, item) == ("search", "model", ""))
+    }
 
 
-def number(given: dict[str, Any], key: str, kind: type, low: float, high: float, problems: list[str], where: str) -> None:
+def number(
+    given: dict[str, Any], key: str, kind: type, low: float, high: float, problems: list[str], where: str
+) -> None:
     value = given.get(key)
-    if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float) if kind is float else int) or not low <= value <= high):
+    if value is not None and (
+        isinstance(value, bool)
+        or not isinstance(value, (int, float) if kind is float else int)
+        or not low <= value <= high
+    ):
         problems.append(f"{where}.{key} must be a number from {low} to {high}, not {value!r}")
 
 
@@ -120,9 +151,15 @@ def from_raw(raw: Any) -> Settings:
     extra = sorted(set(raw) - tops)
     if extra:
         problems.append(f"unknown keys {', '.join(map(str, extra))}; a config has {', '.join(sorted(tops))}")
-    mcp, library, agent, search = (section(raw, name, problems) for name in ("mcp", "library", "agent", "search"))
-    for where, given_section, names in (("mcp", mcp, ("name", "http_host")), ("library", library, ("database",)), ("agent", agent, ("url", "model", "key_env", "training_data")),
-                                        ("search", search, ("url", "model"))):
+    mcp, library, agent, search = (
+        section(raw, name, problems) for name in ("mcp", "library", "agent", "search")
+    )
+    for where, given_section, names in (
+        ("mcp", mcp, ("name", "http_host")),
+        ("library", library, ("database",)),
+        ("agent", agent, ("url", "model", "key_env", "training_data")),
+        ("search", search, ("url", "model")),
+    ):
         for key in names:
             if key in given_section and not isinstance(given_section[key], str):
                 problems.append(f"{where}.{key} must be text, not {given_section[key]!r}")
@@ -137,7 +174,9 @@ def from_raw(raw: Any) -> Settings:
     if not isinstance(allow, bool):
         problems.append("mcp.allow_network must be true or false")
     if not allow and not is_loopback(mcp.get("http_host", "127.0.0.1")):
-        problems.append(f"mcp.http_host {mcp['http_host']} reaches beyond this computer and this server has no login; use 127.0.0.1, or set mcp.allow_network to true")
+        problems.append(
+            f"mcp.http_host {mcp['http_host']} reaches beyond this computer and this server has no login; use 127.0.0.1, or set mcp.allow_network to true"
+        )
     servers = []
     given = raw.get("servers") or {}
     if not isinstance(given, dict):
@@ -155,8 +194,15 @@ def from_raw(raw: Any) -> Settings:
         problems.append(f"microscope is {microscope!r}, which is not one of the enabled servers")
     if problems:
         raise ValueError("; ".join(problems))
-    return Settings(database=str(library.get("database", "")), microscope=microscope, app=str(raw.get("app") or ""), servers=tuple(servers),
-                    agent=AgentSettings(**agent), search=SearchSettings(**search), **mcp)
+    return Settings(
+        database=str(library.get("database", "")),
+        microscope=microscope,
+        app=str(raw.get("app") or ""),
+        servers=tuple(servers),
+        agent=AgentSettings(**agent),
+        search=SearchSettings(**search),
+        **mcp,
+    )
 
 
 def read_settings(path: str | Path) -> Settings:

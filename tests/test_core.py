@@ -24,31 +24,50 @@ def test_a_sweep_finds_focus_and_needs_no_llm(scope, sweep):
     assert record["role_calls"] == 1 + 9 * 2 + 1
 
 
-@pytest.mark.parametrize("change, says", [
-    (lambda s: s["nodes"]["shot"].update(act="acquire.picture"), "Did you mean acquire"),
-    (lambda s: s["nodes"]["shot"]["with"].update(sise=3), "has no input 'sise'"),
-    (lambda s: s["nodes"]["shot"]["with"].update(size=3), "below its minimum"),
-    (lambda s: s["nodes"]["focus"].update({"with": {}}), "needs defocus_m"),
-    (lambda s: s["nodes"]["focus"].update({"with": {"defocus_m": "{best.x}"}}), "may not have run yet"),
-    (lambda s: s["nodes"]["focus"].update({"with": {"defocus_m": "{plan.value}"}}), "has no output 'value'"),
-    (lambda s: s["nodes"]["focus"].update({"with": {"defocus_m": "{inputs.nothing}"}}), "there is no input"),
-    (lambda s: s["nodes"]["focus"].update({"with": {"defocus_m": "{open('x')}"}}), "cannot call open"),
-    (lambda s: s["nodes"]["focus"].update({"with": {"defocus_m": "{(lambda: 1)()}"}}), "cannot call"),
-    (lambda s: s["edges"][5].pop("max_visits"), "has no limit"),
-    (lambda s: s["edges"].pop(), "never gets to end"),
-    (lambda s: s["edges"].append(["plan", "shot"]), "2 edges leaving it"),
-    (lambda s: s["outputs"].update(x="{score.all}", y="{shot.all}"), "Add \"collect\""),
-    (lambda s: s.update(restore=["acquire.image"]), "is not a role that can be read and set"),
-    (lambda s: s.update(nodes=[]), "nodes must be an object"),
-    (lambda s: s.update(description=""), "description is empty"),
-])
+@pytest.mark.parametrize(
+    "change, says",
+    [
+        (lambda s: s["nodes"]["shot"].update(act="acquire.picture"), "Did you mean acquire"),
+        (lambda s: s["nodes"]["shot"]["with"].update(sise=3), "has no input 'sise'"),
+        (lambda s: s["nodes"]["shot"]["with"].update(size=3), "below its minimum"),
+        (lambda s: s["nodes"]["focus"].update({"with": {}}), "needs defocus_m"),
+        (lambda s: s["nodes"]["focus"].update({"with": {"defocus_m": "{best.x}"}}), "may not have run yet"),
+        (
+            lambda s: s["nodes"]["focus"].update({"with": {"defocus_m": "{plan.value}"}}),
+            "has no output 'value'",
+        ),
+        (
+            lambda s: s["nodes"]["focus"].update({"with": {"defocus_m": "{inputs.nothing}"}}),
+            "there is no input",
+        ),
+        (lambda s: s["nodes"]["focus"].update({"with": {"defocus_m": "{open('x')}"}}), "cannot call open"),
+        (lambda s: s["nodes"]["focus"].update({"with": {"defocus_m": "{(lambda: 1)()}"}}), "cannot call"),
+        (lambda s: s["edges"][5].pop("max_visits"), "has no limit"),
+        (lambda s: s["edges"].pop(), "never gets to end"),
+        (lambda s: s["edges"].append(["plan", "shot"]), "2 edges leaving it"),
+        (lambda s: s["outputs"].update(x="{score.all}", y="{shot.all}"), 'Add "collect"'),
+        (lambda s: s.update(restore=["acquire.image"]), "is not a role that can be read and set"),
+        (lambda s: s.update(nodes=[]), "nodes must be an object"),
+        (lambda s: s.update(description=""), "description is empty"),
+    ],
+)
 def test_a_bad_workflow_is_refused_with_a_usable_message(sweep, change, says):
     change(sweep)
     found = Workflow(sweep).problems()
     assert any(says in problem for problem in found), found
 
 
-@pytest.mark.parametrize("text", ["().__class__", "inputs.__class__.__mro__", "__import__('os')", "[x for x in inputs]", "'a' * 10**9", "9 ** 99999"])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "().__class__",
+        "inputs.__class__.__mro__",
+        "__import__('os')",
+        "[x for x in inputs]",
+        "'a' * 10**9",
+        "9 ** 99999",
+    ],
+)
 def test_expressions_cannot_reach_python(text):
     with pytest.raises((ValueError, KeyError)):
         evaluate(text, {"inputs": {"a": 1}})
@@ -107,9 +126,17 @@ def test_a_microscope_without_a_role_is_refused_before_anything_moves(scope, swe
 
 def test_workflows_can_use_workflows(scope, sweep, library):
     library.create(sweep)
-    outer = {"name": "twice", "description": "Focus coarsely, then finely.", "inputs": {},
-             "nodes": {"coarse": {"workflow": "contrast_sweep", "with": {"span_m": 4e-6}}, "fine": {"workflow": "contrast_sweep", "with": {"span_m": 1e-6, "count": 5}}},
-             "edges": [["start", "coarse"], ["coarse", "fine"], ["fine", "end"]], "outputs": {"defocus_m": "{fine.defocus_m}"}}
+    outer = {
+        "name": "twice",
+        "description": "Focus coarsely, then finely.",
+        "inputs": {},
+        "nodes": {
+            "coarse": {"workflow": "contrast_sweep", "with": {"span_m": 4e-6}},
+            "fine": {"workflow": "contrast_sweep", "with": {"span_m": 1e-6, "count": 5}},
+        },
+        "edges": [["start", "coarse"], ["coarse", "fine"], ["fine", "end"]],
+        "outputs": {"defocus_m": "{fine.defocus_m}"},
+    }
     library.create(outer)
     before = library.workflow("twice").hash()
     record = library.workflow("twice").run(scope)
@@ -162,7 +189,18 @@ def test_the_stage_matrix_undoes_a_rotation():
     angle = np.radians(84)
     turn = np.array([[np.cos(angle), -np.sin(angle)], [np.sin(angle), np.cos(angle)]])
     shifts = [(-turn @ move).tolist() for move in ([5e-7, 0], [0, 5e-7])]
-    made = steps["stage_matrix"].run({"stage_x_m": 5e-7, "stage_y_m": 5e-7, "shift_x": shifts[0], "shift_y": shifts[1]})
+    made = steps["stage_matrix"].run(
+        {"stage_x_m": 5e-7, "stage_y_m": 5e-7, "shift_x": shifts[0], "shift_y": shifts[1]}
+    )
     seen = turn @ [1e-7, 2e-7]
-    placed = steps["to_stage"].run({"tiles": [[{"x_m": seen[0], "y_m": seen[1]}]], "centres": [[1e-6, 0]], "matrix": made["matrix"], "merge_m": 0.0})
-    assert placed["found"][0]["stage_x_m"] == pytest.approx(1.1e-6) and placed["found"][0]["stage_y_m"] == pytest.approx(2e-7)
+    placed = steps["to_stage"].run(
+        {
+            "tiles": [[{"x_m": seen[0], "y_m": seen[1]}]],
+            "centres": [[1e-6, 0]],
+            "matrix": made["matrix"],
+            "merge_m": 0.0,
+        }
+    )
+    assert placed["found"][0]["stage_x_m"] == pytest.approx(1.1e-6) and placed["found"][0][
+        "stage_y_m"
+    ] == pytest.approx(2e-7)
