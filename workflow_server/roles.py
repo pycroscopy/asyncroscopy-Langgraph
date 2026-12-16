@@ -120,7 +120,7 @@ all_roles = [
          {"magnification": number("x", "nominal magnification", min=20, max=5e6)}),
     Role("optics.fov", "Width of the scanned (STEM) field of view.",
          {"fov_m": number("m", "field of view", min=1e-9, max=1e-3)}),
-    Role("optics.intensity", "C2 condenser lens setting. It spreads or converges the beam.",
+    Role("optics.intensity", "C2 condenser lens setting. It spreads or converges the beam. TEM and STEM each keep their own, so take an image or a scan first.",
          {"intensity": number("", "0 to 1", min=0.0, max=1.0)}),
     Role("optics.beam_tilt", "Beam tilt deflector.",
          {"x_rad": number("rad", "tilt along x", min=-0.05, max=0.05), "y_rad": number("rad", "tilt along y", min=-0.05, max=0.05)}),

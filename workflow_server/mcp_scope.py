@@ -63,7 +63,7 @@ class McpScope(Scope):
         self.space: dict[str, dict[str, Any]] = {}
         self.declared: dict[str, str] = {}
         self.simulated: bool | None = None
-        self.tem_light: Values | None = None
+        self.last_mode = "tem"  # for a server that does not report its mode
         self.folder = tempfile.TemporaryDirectory(prefix="workflow_server_", ignore_cleanup_errors=True)
         try:
             self._look()
@@ -100,10 +100,7 @@ class McpScope(Scope):
 
     def finish(self) -> None:
         try:
-            if self.tem_light:
-                self.call("stem_mode", {"stem": False}, acts=True)
-                self.call("set_optics", self.tem_light, acts=True)
-                self.tem_light = None
+            super().finish()
         finally:
             if self.owned:
                 self.link.give_turn()
@@ -401,22 +398,30 @@ class McpScope(Scope):
                  if axes[axis] is not None}
         return self._native("move_stage", **given, relative=False) if given else {}
 
-    def _in_stem(self) -> bool:
+    def mode(self) -> str:
+        if "stem_mode" not in self.offered:
+            return ""
         if "get_parameters" in self.commands:
-            return str(self.call(self.commands["get_parameters"]).get("optical_mode")).lower() == "stem"
-        return self.tem_light is not None
+            return "stem" if str(self.call(self.commands["get_parameters"]).get("optical_mode")).lower() == "stem" else "tem"
+        return self.last_mode
+
+    def _change_mode(self, mode: str) -> None:
+        self.call("stem_mode", {"stem": mode == "stem"}, acts=True)
+        self.last_mode = mode
+
+    def _light(self) -> Values:
+        status = self._status()
+        return {"spot_size": status["spot_size"], "intensity": status["intensity"]}
+
+    def _set_light(self, light: Values) -> None:
+        self.call("set_optics", light, acts=True)
 
     def _stem(self, **field: Any) -> Values:
-        if not self._in_stem():
-            light = self._status()
-            self.tem_light = {"spot_size": light["spot_size"], "intensity": light["intensity"]}
-            field["stem"] = True
-        return self._native("stem_mode", **{"stem": True, **field}) if field else {}
+        self.enter("stem")
+        return self._native("stem_mode", stem=True, **field) if field else {}
 
     def _photograph(self, size: int, exposure_s: float) -> Values:
-
-        if self._in_stem():
-            raise ScopeError("the microscope is in STEM mode; this role needs TEM mode")
+        self.enter("tem")
         path = Path(self.folder.name) / f"{uuid.uuid4().hex}.tiff"
         facts = self.call("acquire_image", {"size": size, "exposure_s": exposure_s, "save_tiff": str(path)}, acts=True, seconds=2 * exposure_s)
         if not path.exists():

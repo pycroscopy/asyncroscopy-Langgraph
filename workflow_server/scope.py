@@ -27,6 +27,8 @@ class Scope:
         self.lock = threading.RLock()
         self.calls: list[dict[str, Any]] = []
         self.restoring = False
+        self.first_mode = ""  # the mode a run found the microscope in, once the run has changed it
+        self.lights: dict[str, Values] = {}  # the spot size and intensity each mode was left with
 
     def available(self) -> set[str]:
         raise NotImplementedError
@@ -52,7 +54,36 @@ class Scope:
         pass
 
     def finish(self) -> None:
-        pass
+        """End a run: go back to the mode it found the microscope in."""
+        first, self.first_mode = self.first_mode, ""
+        try:
+            self.enter(first)
+        finally:
+            self.first_mode, self.lights = "", {}
+
+    def mode(self) -> str:
+        """The microscope's present mode, tem or stem, or nothing when this scope cannot change it."""
+        return ""
+
+    def enter(self, mode: str) -> None:
+        """Change to mode, so one workflow can use both. Each mode gets back the spot size and intensity it was left with."""
+        now = self.mode() if mode else ""
+        if now in ("", mode):
+            return
+        self.first_mode = self.first_mode or now
+        self.lights[now] = self._light()
+        self._change_mode(mode)
+        if mode in self.lights:
+            self._set_light(self.lights[mode])
+
+    def _change_mode(self, mode: str) -> None:
+        raise NotImplementedError
+
+    def _light(self) -> Values:
+        raise NotImplementedError
+
+    def _set_light(self, light: Values) -> None:
+        raise NotImplementedError
 
     def close(self) -> None:
         pass
@@ -123,7 +154,6 @@ class DirectScope(Scope):
         if "Twin" not in version:
             raise ScopeError(f"direct mode only runs on a known simulator, and this server says it is {version!r}; use asyncroscopy's MCP server for a real microscope")
         self.version = version
-        self.tem_intensity = self.tem_spot = None
         self.st = importlib.import_module("autoscript_tem_microscope_client.structures")
         self.en = importlib.import_module("autoscript_tem_microscope_client.enumerations")
 
@@ -133,20 +163,22 @@ class DirectScope(Scope):
     def info(self) -> Values:
         return {**super().info(), "server": self.version, "simulated": True}
 
-    def finish(self) -> None:
-        if self.tem_intensity is not None:
-            self.m.optics.optical_mode = self.en.OpticalMode.TEM
-            self.m.optics.spot_size_index = self.tem_spot
-            self.m.optics.intensity = self.tem_intensity
-            self.tem_intensity = self.tem_spot = None
-
     def close(self) -> None:
         if self.owned:
             self.m.disconnect()
 
-    def _tem(self) -> None:
-        if str(self.m.optics.optical_mode).rsplit(".", 1)[-1].lower() == "stem":
-            raise ScopeError("the microscope is in STEM mode; this role needs TEM mode")
+    def mode(self) -> str:
+        return str(self.m.optics.optical_mode).rsplit(".", 1)[-1].lower()
+
+    def _change_mode(self, mode: str) -> None:
+        self.m.optics.optical_mode = self.en.OpticalMode.STEM if mode == "stem" else self.en.OpticalMode.TEM
+
+    def _light(self) -> Values:
+        return {"spot_size": self.m.optics.spot_size_index, "intensity": float(self.m.optics.intensity)}
+
+    def _set_light(self, light: Values) -> None:
+        self.m.optics.spot_size_index = light["spot_size"]
+        self.m.optics.intensity = light["intensity"]
 
     def _picture(self, frame: Any) -> Values:
         return {"image": frame.data, "pixel_m": float(frame.metadata.binary_result.pixel_size.x), "key": ""}
@@ -155,7 +187,7 @@ class DirectScope(Scope):
         m, st, en = self.m, self.st, self.en
         optics = m.optics
         if role == "acquire.image":
-            self._tem()
+            self.enter("tem")
             return self._picture(m.acquisition.acquire_camera_image(en.CameraType.BM_CETA, a["size"], a["exposure_s"]))
         if role in ("acquire.scan", "optics.fov", "beam.place", "acquire.spectrum", "acquire.diffraction"):
             return self._stem(role, a)
@@ -184,9 +216,7 @@ class DirectScope(Scope):
 
     def _stem(self, role: str, a: Values) -> Values:
         m, st, en = self.m, self.st, self.en
-        if str(m.optics.optical_mode).rsplit(".", 1)[-1].lower() != "stem":
-            self.tem_intensity, self.tem_spot = float(m.optics.intensity), m.optics.spot_size_index
-            m.optics.optical_mode = en.OpticalMode.STEM
+        self.enter("stem")
         if role == "optics.fov":
             m.optics.scan_field_of_view = a["fov_m"]
         elif role == "beam.place":
@@ -219,7 +249,7 @@ class DirectScope(Scope):
         if role == "optics.magnification":
             return {"magnification": float(optics.magnification.value.nominal)}
         if role in ("optics.fov", "beam.place"):
-            self._stem("", {})
+            self.enter("stem")
         if role == "optics.fov":
             return {"fov_m": float(optics.scan_field_of_view)}
         if role == "optics.intensity":

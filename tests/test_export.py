@@ -135,6 +135,25 @@ def test_a_skill_makes_the_same_calls_as_the_library(task: Task, skills: Path, m
         assert error == f"{boundary.workflow} {record['status']}: {record['error']}"
 
 
+def test_one_workflow_can_use_tem_and_stem(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Camera, scan, camera, scan: the microscope changes mode by itself, each mode keeps its light, and the run ends in the mode it began in."""
+    install(monkeypatch)
+    library, microscope = workbench(), FakeMicroscope(7)
+    library.create({"name": "both", "description": "Images in both modes.", "restore": ["optics.intensity"],
+                    "nodes": {"tem_light": {"act": "optics.intensity", "with": {"intensity": 0.6}}, "photo": {"act": "acquire.image", "with": {"size": 64}},
+                              "scan": {"act": "acquire.scan", "with": {"size": 64}}, "stem_light": {"act": "optics.intensity", "with": {"intensity": 0.2}},
+                              "photo_2": {"act": "acquire.image", "with": {"size": 64}}, "in_tem": {"read": "optics.intensity"},
+                              "scan_2": {"act": "acquire.scan", "with": {"size": 64}}, "in_stem": {"read": "optics.intensity"}},
+                    "edges": [["start", "tem_light"], ["tem_light", "photo"], ["photo", "scan"], ["scan", "stem_light"], ["stem_light", "photo_2"],
+                              ["photo_2", "in_tem"], ["in_tem", "scan_2"], ["scan_2", "in_stem"], ["in_stem", "end"]],
+                    "outputs": {"tem": "{in_tem.intensity}", "stem": "{in_stem.intensity}"}})
+    record = library.workflow("both").run(DirectScope(microscope))
+    assert record["status"] == "done" and record["outputs"] == {"tem": 0.6, "stem": 0.2}, record["error"]
+    assert [entry[0] for entry in microscope.log if entry[0] in ("camera", "scan")] == ["camera", "scan", "camera", "scan"]
+    assert microscope.optics.optical_mode.name == "TEM" and microscope.optics.intensity == 0.5
+    library.close()
+
+
 def test_a_workflow_that_was_never_saved_scores_zero() -> None:
     got = score(Task.TEM_AUTOFOCUS, Library(":memory:"), "never_saved", "no challenges needed")
     assert got["clean_success_rate"] == 0.0 and got["problems"][0].startswith("there is no workflow 'never_saved'")

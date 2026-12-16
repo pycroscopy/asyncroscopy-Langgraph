@@ -278,7 +278,9 @@ def edmore():
 
     @server.tool
     def stem_mode(stem: bool = True, scan_field_nm: float = None):
-        state.update(stem=stem, spot_size=7, intensity=0.479, field=scan_field_nm)
+        if stem != state.get("stem", False):  # as in EDMORE, only a change of mode changes the light
+            state.update(spot_size=7, intensity=0.479)
+        state.update(stem=stem, field=scan_field_nm)
 
     @server.tool
     def acquire_image(size: int, exposure_s: float, save_tiff: str):
@@ -321,6 +323,21 @@ def test_a_visit_to_stem_is_undone(reach):
     scope.finish()
     assert (server.state["stem"], server.state["spot_size"], server.state["intensity"]) == (False, 3, 0.457)
     assert "acquire.image" in scope.info()["missing"]
+
+
+def test_edmore_changes_between_tem_and_stem_both_ways(reach, monkeypatch):
+    monkeypatch.setattr("workflow_server.mcp_scope.is_loopback", lambda host: True)
+    server = edmore()
+    scope = reach(server)
+    scope.act("optics.intensity", intensity=0.6)
+    scope.act("optics.fov", fov_m=2e-7)
+    scope.act("optics.intensity", intensity=0.3)
+    scope.act("acquire.image", size=64)
+    assert (server.state["stem"], server.state["intensity"]) == (False, 0.6)
+    scope.act("optics.fov", fov_m=2e-7)
+    assert (server.state["stem"], server.state["intensity"]) == (True, 0.3)
+    scope.finish()
+    assert (server.state["stem"], server.state["intensity"]) == (False, 0.6)
 
 
 live = os.environ.get("WORKFLOW_SERVER_TEST_MCP", "")
@@ -435,8 +452,9 @@ def test_edmore_live_stem_visit_is_undone(pair):
     through.act("optics.fov", fov_m=3e-7)
     through.act("beam.place", x=0.25, y=0.75)
     assert direct.read("optics.fov")["fov_m"] == pytest.approx(3e-7) and direct.read("beam.place") == pytest.approx({"x": 0.25, "y": 0.75})
-    with pytest.raises(ScopeError, match="STEM mode"):
-        through.act("acquire.image")
+    through.act("acquire.image", size=512)
+    assert through.mode() == "tem" and direct.read("optics.intensity")["intensity"] == pytest.approx(0.46)
+    through.act("optics.fov", fov_m=3e-7)
     through.finish()
     assert direct.read("optics.intensity")["intensity"] == pytest.approx(0.46) and int(optics.spot_size_index) == spot
 

@@ -1,6 +1,6 @@
 # Write a microscope workflow
 
-A workflow is a small graph that drives instruments. You write it once as JSON. After that it runs by itself, step by step, without a language model, unless you put an agent in it.
+A workflow is a small graph that drives instruments. You write it once as JSON. After that it runs by itself, without a language model, unless you put an agent in it.
 
 ## Steps to follow
 
@@ -22,7 +22,7 @@ A workflow is a small graph that drives instruments. You write it once as JSON. 
 - restore: optional. A list of roles to put back when the run ends, also after an error, for example ["optics.focus"]. Use it for every setting that must come back. draft_workflow names the settings that a workflow leaves changed. It cannot undo a connected tool. It puts back every value of a role: ["stage.move"] also undoes a height the workflow set. Leave out a role the workflow must leave changed; set a tilt back with a node.
 - max_seconds: optional time limit. It is 600 when you leave it out.
 
-All lengths are in metres, angles in radians and times in seconds. 50 nm is 5e-8.
+Lengths are in metres, angles in radians, times in seconds. 50 nm is 5e-8. A workflow can mix TEM and STEM.
 
 ## Nodes
 

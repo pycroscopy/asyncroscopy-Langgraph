@@ -217,7 +217,11 @@ class Runner:
 
     def restoring(self, spec: Spec, work: Callable[[], Names]) -> Names:
         """Run work, then put back the roles listed in restore, also after an error."""
-        saved = {role: self.scope.read(role) for role in spec.get("restore") or []}
+        saved, mode = {}, ""
+        for role in spec.get("restore") or []:
+            saved[role] = self.scope.read(role)
+            if role == "optics.intensity":
+                mode = self.scope.mode()  # TEM and STEM each have their own intensity
         try:
             return work()
         finally:
@@ -225,6 +229,8 @@ class Runner:
             try:
                 for role, value in reversed(list(saved.items())):
                     try:
+                        if role == "optics.intensity":
+                            self.scope.enter(mode)
                         self.scope.act(role, **{k: v for k, v in value.items() if v is not None})
                     except Exception as problem:
                         self.unrestored.append(f"{role}: {problem}")
