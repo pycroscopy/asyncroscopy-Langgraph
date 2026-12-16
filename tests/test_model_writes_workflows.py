@@ -71,3 +71,18 @@ def test_the_whole_talk_is_kept_as_training_data_with_its_id(library, tmp_path):
     (line,) = model.log.lines()
     assert talk["conversation"] == line["conversation"] and line["outcome"]["status"] == "reported"
     assert [message["role"] for message in line["messages"]][:2] == ["system", "user"] and line["tools"]
+
+
+def test_ollama_is_asked_for_a_workflow_as_text_and_the_server_reads_it(library):
+    spec = {"name": "look_once", "description": "Take one image.", "nodes": {"look": {"act": "acquire.image"}}, "edges": [["start", "look"], ["look", "end"]]}
+
+    class Ollama(ScriptedModel):
+        native = True
+
+        def chat(self, name, messages, tools, limit):
+            self.offered = {tool["function"]["name"]: tool["function"]["parameters"]["properties"] for tool in tools}
+            return super().chat(name, messages, tools, limit)
+
+    model = Ollama([("", [call("draft_workflow", {"action": "create", "spec": json.dumps(spec)})]), ("Made it.", [])])
+    anyio.run(Author(model, serving.make_server(library, quiet, open_scope=BenchScope)).write, "Take one image.")
+    assert model.offered["draft_workflow"]["spec"]["type"] == "string" and library.latest("look_once")

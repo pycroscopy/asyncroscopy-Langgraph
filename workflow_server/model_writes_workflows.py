@@ -38,8 +38,16 @@ class Conversation(TypedDict):
     conversation: str  # its id in the training data, empty when none is kept
 
 
-def tool_schema(tool: Any) -> dict[str, Any]:
-    return {"type": "function", "function": {"name": tool.name, "description": tool.description or "", "parameters": tool.input_schema}}
+def tool_schema(tool: Any, objects_as_text: bool = False) -> dict[str, Any]:
+    """The tool for the model. With objects_as_text each object is asked for as JSON text, which the server reads too.
+
+    Ollama's parser for Gemma 4 (0.40.21) damages a correct call that holds more than about 45 strings, and then refuses it.
+    A workflow sent as JSON text is one string."""
+    parameters = tool.input_schema
+    if objects_as_text:
+        parameters = {**parameters, "properties": {key: {"type": "string", "description": "one JSON object, written as JSON text"} if rule.get("type") == "object" else rule
+                                                   for key, rule in parameters.get("properties", {}).items()}}
+    return {"type": "function", "function": {"name": tool.name, "description": tool.description or "", "parameters": parameters}}
 
 
 def reply_text(result: Any) -> str:
@@ -63,7 +71,7 @@ class Author:
         calls: list[ToolCall] = []
         refused, report, tools = 0, "", []
         async with Client(self.server) as client:
-            tools = [tool_schema(tool) for tool in await client.list_tools()]
+            tools = [tool_schema(tool, getattr(self.model, "native", False)) for tool in await client.list_tools()]
             for turn in range(1, self.turns + 1):
                 try:
                     text, asked = await asyncio.to_thread(self.model.chat, name, messages, tools, self.model.settings.timeout_s)
