@@ -231,3 +231,13 @@ def test_twin_gold_lines_come_from_the_particles(shipped, twin):
     assert min(spectrum["table"]["Au M"] for spectrum in on) > 20 * max(abs(off["table"]["Au M"]), 10)
     assert "Au" not in off["elements"] and "C" in off["elements"]
     scope.finish()
+
+
+def test_the_folders_sort_the_workflows_and_limit_nothing(shipped):
+    from workflow_server.library import shipped as folder
+    files = list(folder.rglob("*.json"))
+    assert {file.parent.name for file in files} == {"tem", "stem", "shared"} and len({file.stem for file in files}) == len(files)
+    shipped.create({"name": "both", "description": "Use a workflow of each folder.", "nodes": {"focus": {"workflow": "tem_autofocus"}, "count": {"workflow": "raster_count", "with": {"x_m": 0.0, "y_m": 0.0, "width_m": 2e-6, "height_m": 2e-6}}},
+                    "edges": [["start", "focus"], ["focus", "count"], ["count", "end"]]})
+    assert shipped.workflow("both").problems() == []
+    shipped.delete("both")

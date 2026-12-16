@@ -28,7 +28,7 @@ from pathlib import Path
 
 from .challenge import TASKS, Task
 from .graph import Agent, Entry
-from .library import Drafts, Library
+from .library import Drafts, Library, shipped
 
 PACKAGE = Path(__file__).parent
 MODULES = ("roles", "expressions", "steps", "scope", "walk_workflow")
@@ -230,14 +230,21 @@ def check_skill(text: str) -> list[str]:
     return sorted(set(bad))
 
 
+def mode_folder(task: Task) -> str:
+    """tem or stem: the folder of the task's workflow in the repository."""
+    return next(shipped.rglob(f"{TASKS[Task(task)].workflow}.json")).parent.name
+
+
 def export(folder: str | Path = "skills", tasks: list[Task] | None = None, library: Library | None = None) -> list[ExportReport]:
-    """Write one skill file per task into folder, and export.json with the hashes."""
+    """Write one skill file per task into folder, sorted into tem and stem as the workflows are, and export.json with the hashes."""
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     reports = []
     for task in tasks or list(Task):
         text, report = assemble(task, library)
-        (folder / f"{report.task}.py").write_text(text, encoding="utf-8", newline="\n")
+        place = folder / mode_folder(task)
+        place.mkdir(exist_ok=True)
+        (place / f"{report.task}.py").write_text(text, encoding="utf-8", newline="\n")
         reports.append(report)
     index = folder / "export.json"
     known = json.loads(index.read_text(encoding="utf-8")) if index.exists() else {}

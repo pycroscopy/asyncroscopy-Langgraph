@@ -77,9 +77,9 @@ def tried(spec: Spec | None, most: int = 1500) -> str:
 
 
 def shipped_specs() -> dict[str, tuple[Spec, str]]:
-    """Each workflow in the repository with its guide, by name."""
+    """Each workflow in the repository with its guide, by name. The folders only sort them: a workflow in one can use roles and workflows of the other."""
     found = {}
-    for path in sorted(shipped.glob("*.json")):
+    for path in sorted(shipped.rglob("*.json")):
         guide = path.with_suffix(".md")
         spec = json.loads(path.read_text(encoding="utf-8"))
         found[spec["name"]] = (spec, guide.read_text(encoding="utf-8") if guide.exists() else "")

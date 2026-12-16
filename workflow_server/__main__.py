@@ -11,7 +11,7 @@ from typing import Any, Sequence
 from . import authoring, run_receipts, server
 from .agents import Model
 from .challenge import Task
-from .export import export, score
+from .export import export, mode_folder, score
 from .graph import run
 from .library import Author, Drafts, Library
 from .proving import ChallengeJudge, prove, ship
@@ -188,7 +188,7 @@ def act(args: argparse.Namespace) -> int:
             return prove_workflow(workbench, args)
         if args.command == "export":
             for report in export(args.dir, [Task(task) for task in args.task or Task], workbench):
-                print(f"{Path(args.dir) / report.task}.py  workflow {report.workflow} {report.workflow_hash[:12]}  file {report.export_hash[:12]}")
+                print(f"{Path(args.dir) / mode_folder(report.task) / report.task}.py  workflow {report.workflow} {report.workflow_hash[:12]}  file {report.export_hash[:12]}")
             return 0
         if args.command == "receipt":
             return write_receipt(workbench, args)

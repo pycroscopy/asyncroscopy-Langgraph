@@ -12,7 +12,11 @@ All runs used simulators. No real microscope was used.
 | 3101–3110 | 10 of 10, 10.8 s | 10 of 10, 9.5 s | 10 of 10, 19.9 s | 8 of 10, 13.1 s | 0 of 10 | 0.728 |
 | 3301–3305, final files, fresh twin | 5 of 5, 10.7 s | 5 of 5, 8.8 s | 5 of 5, 19.1 s | 5 of 5, 13.0 s | 0 of 5 | 0.767 |
 
-The final files have these hashes (`skills/export.json`): tem_autofocus 007b6037974b, eucentric_height ff66f6861d2f, center_c2_aperture 1f820712505a, find_particles e1f978cdcac5, raster_count 92808c485324. The raster_count misses counted 16 and 18 % low; the limit is 15 %. find_particles still fails for the reason below.
+The files scored in this table had these hashes: tem_autofocus 007b6037974b, eucentric_height ff66f6861d2f, center_c2_aperture 1f820712505a, find_particles e1f978cdcac5, raster_count 92808c485324.
+
+On 16 December the files were exported again, because one run can now change between TEM and STEM in both directions. They scored 0.762 on development seeds 1–3 on a fresh twin: every seed passed except the three of find_particles. Their hashes (`skills/export.json`): tem_autofocus ffcc8a919705, eucentric_height 6e2a9f2e637c, center_c2_aperture f96ef94bcd54, find_particles 0ac8d9a0afad, raster_count 3c1bef19b666.
+
+The raster_count misses in the table counted 16 and 18 % low; the limit is 15 %. find_particles still fails for the reason below.
 
 `tests/test_export.py` runs every task through LangGraph and through its file, on two copies of a fake microscope. The role calls and outputs are the same. It also checks that `skills/` matches the source.
 

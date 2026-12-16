@@ -9,7 +9,7 @@ import pytest
 
 from fake_autoscript import FakeMicroscope, install
 from workflow_server.challenge import TASKS, Task, find_particles_inputs, raster_count_inputs
-from workflow_server.export import assemble, check_skill, clean_rate, export, score, workflow_specs
+from workflow_server.export import assemble, check_skill, clean_rate, export, mode_folder, score, workflow_specs
 from conftest import workbench
 from workflow_server.library import Library
 from workflow_server.scope import DirectScope, plain
@@ -34,11 +34,11 @@ def skills(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 def test_every_task_exports_and_passes_its_checks(skills: Path) -> None:
     for task in Task:
-        text = (skills / f"{task}.py").read_text(encoding="utf-8")
+        text = (skills / mode_folder(task) / f"{task}.py").read_text(encoding="utf-8")
         assert check_skill(text) == []
         assert "from ." not in text and "langgraph" not in text
     again, _ = assemble(Task.FIND_PARTICLES)
-    assert again == (skills / "find_particles.py").read_text(encoding="utf-8")
+    assert again == (skills / "stem" / "find_particles.py").read_text(encoding="utf-8")
 
 
 def test_the_checks_catch_forbidden_code() -> None:
@@ -56,7 +56,7 @@ def test_the_checks_catch_forbidden_code() -> None:
 def test_the_committed_skill_files_match_the_source() -> None:
     for task in Task:
         text, _ = assemble(task)
-        assert (Path(__file__).parents[1] / "skills" / f"{task}.py").read_text(encoding="utf-8") == text, f"run: workflow_server export skills ({task})"
+        assert (Path(__file__).parents[1] / "skills" / mode_folder(task) / f"{task}.py").read_text(encoding="utf-8") == text, f"run: workflow_server export skills ({task})"
 
 
 def test_workflows_with_agents_are_not_exported() -> None:
@@ -90,7 +90,7 @@ sys.meta_path.insert(0, Block())
 import pytest
 import fake_autoscript
 fake_autoscript.install(pytest.MonkeyPatch())
-spec = importlib.util.spec_from_file_location('skill', {str(skills / 'find_particles.py')!r})
+spec = importlib.util.spec_from_file_location('skill', {str(skills / 'stem' / 'find_particles.py')!r})
 skill = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(skill)
 out = skill.run(fake_autoscript.FakeMicroscope(5), size_nm=[20, 60], aspect=[1.0, 1.6])
@@ -105,7 +105,7 @@ print('ok', len(out['positions_nm']))
 
 def test_a_skill_refuses_a_microscope_that_is_not_a_simulator(skills: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     install(monkeypatch)
-    skill = load(skills / "tem_autofocus.py")
+    skill = load(skills / "tem" / "tem_autofocus.py")
     with pytest.raises(Exception, match="known simulator"):
         skill.run(FakeMicroscope(1, version="Talos F200X 3.2"))
 
@@ -120,7 +120,7 @@ def test_a_skill_makes_the_same_calls_as_the_library(task: Task, skills: Path, m
     record = library.workflow(boundary.workflow).run(DirectScope(graph_scope), boundary.inputs(PARAMS.get(task, {})))
     library.close()
     file_scope = FakeMicroscope(7)
-    skill = load(skills / f"{task}.py")
+    skill = load(skills / mode_folder(task) / f"{task}.py")
     try:
         got, error = skill.run(file_scope, **PARAMS.get(task, {})), ""
     except RuntimeError as problem:
