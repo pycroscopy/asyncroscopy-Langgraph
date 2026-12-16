@@ -10,10 +10,13 @@ import tifffile
 from fastmcp import FastMCP
 from fastmcp.tools import ToolResult
 
+from workflow_server.call_mcp_server import Link
+from workflow_server.edmore_scope import EdmoreScope, open_scope
 from workflow_server.graph import Workflow
 from workflow_server.mcp_scope import McpScope
 from workflow_server.roles import MissingRole, ScopeError
 from workflow_server.scope import connect
+from workflow_server.tiled_data import TiledData
 
 counts = np.arange(64 * 64, dtype="<u2").reshape(64, 64)
 command_roles = {"set_defocus": "optics.focus", "get_defocus": "setting.read", "move_stage": "stage.move", "get_stage": "stage.read",
@@ -22,7 +25,7 @@ command_roles = {"set_defocus": "optics.focus", "get_defocus": "setting.read", "
                  "place_beam": "beam.place", "set_beam_tilt": "setting.set", "get_beam_tilt": "setting.read", "get_parameters": "setting.read"}
 
 
-def asyncroscopy(space=True, devices=("Twin",), declared=None, keeps_axes=True, fixed_size=False):
+def asyncroscopy(space=True, devices=("Twin",), declared=None, keeps_axes=True, fixed_size=False, unsupported=()):
     server = FastMCP("asyncroscopy")
     state = {"defocus": 0.0, "stage": [1e-6, 2e-6, 3e-6, 10.0, 0.0], "imsize": 512, "dwell_time": 1e-6, "fov": 2e-7, "tilt": [0.0, 0.0],
              "did": [], "stuck": False, "hold": False, "slow": 0.0}
@@ -86,7 +89,7 @@ def asyncroscopy(space=True, devices=("Twin",), declared=None, keeps_axes=True, 
             actions = []
             for device, command in names:
                 unit = (declared or {}).get(command)
-                actions.append({"tool": f"{device}_{command}", "device": device, "command": command, "role": command_roles[command],
+                actions.append({"tool": f"{device}_{command}", "device": device, "command": command, "role": command_roles[command], "unsupported": command in unsupported,
                                 "args": [{"name": "value", **({"units": unit} if unit else {})}], "returns": {"units": unit} if unit else None})
             return {"actions": actions}
 
@@ -102,7 +105,7 @@ def asyncroscopy(space=True, devices=("Twin",), declared=None, keeps_axes=True, 
 def reach(monkeypatch):
     opened = []
 
-    def tiled(scope, path, kind=""):
+    def fetch(data, path, kind):
         facts = {"pixel_size_m": 2e-9}
         array = {"structure_family": "array", "metadata": facts, "structure": {"shape": [64, 64], "data_type": {"endianness": "little", "kind": "u", "itemsize": 2}}}
         if path.startswith("array/full"):
@@ -111,13 +114,13 @@ def reach(monkeypatch):
             return json.dumps({"data": {"attributes": array}}).encode()
         return json.dumps({"data": {"attributes": {"structure_family": "container", "metadata": {"primary_array": "image/HAADF"}}}}).encode()
 
-    monkeypatch.setattr(McpScope, "_tiled", tiled)
+    monkeypatch.setattr(TiledData, "fetch", fetch)
 
-    def open_scope(server, **more):
-        opened.append(McpScope(server, **more))
+    def start(server, kind=McpScope, **more):
+        opened.append(kind(server, **more))
         return opened[-1]
 
-    yield open_scope
+    yield start
     for scope in opened:
         scope.close()
 
@@ -291,10 +294,25 @@ def edmore():
     return server
 
 
+@pytest.mark.parametrize("make, kind", [(edmore, EdmoreScope), (asyncroscopy, McpScope)])
+def test_each_server_gets_the_scope_that_fits_it(make, kind):
+    link = Link(make())
+    try:
+        assert type(open_scope(link)) is kind
+    finally:
+        link.close()
+
+
+def test_a_tool_the_server_calls_unsupported_is_not_used(reach):
+    scope = reach(asyncroscopy(unsupported=("set_fov",)))
+    assert "optics.fov" not in scope.available() and "set_fov" in scope.missing["optics.fov"]
+    assert "optics.focus" in scope.available()
+
+
 def test_edmores_own_tools_are_absolute_and_si_here(reach, monkeypatch):
     monkeypatch.setattr("workflow_server.mcp_scope.is_loopback", lambda host: True)
     server = edmore()
-    scope = reach(server)
+    scope = reach(server, EdmoreScope)
     wanted = {"optics.focus": {"defocus_m": -1.5e-6}, "optics.beam_shift": {"x_m": 2e-8, "y_m": -1e-8}, "optics.image_shift": {"x_m": 3e-8, "y_m": 0.0},
               "optics.beam_tilt": {"x_rad": 0.002, "y_rad": -0.001}, "aperture.c2": {"x_m": 1e-6, "y_m": 2e-6}, "optics.intensity": {"intensity": 0.6},
               "beam.blank": {"blanked": True}}
@@ -317,7 +335,7 @@ def test_edmores_own_tools_are_absolute_and_si_here(reach, monkeypatch):
 
 def test_a_visit_to_stem_is_undone(reach):
     server = edmore()
-    scope = reach(server)
+    scope = reach(server, EdmoreScope)
     scope.act("optics.fov", fov_m=2e-7)
     assert server.state["stem"] and server.state["field"] == pytest.approx(200)
     scope.finish()
@@ -328,7 +346,7 @@ def test_a_visit_to_stem_is_undone(reach):
 def test_edmore_changes_between_tem_and_stem_both_ways(reach, monkeypatch):
     monkeypatch.setattr("workflow_server.mcp_scope.is_loopback", lambda host: True)
     server = edmore()
-    scope = reach(server)
+    scope = reach(server, EdmoreScope)
     scope.act("optics.intensity", intensity=0.6)
     scope.act("optics.fov", fov_m=2e-7)
     scope.act("optics.intensity", intensity=0.3)
@@ -416,7 +434,7 @@ def pair():
     if not edmore_live:
         pytest.skip("set WORKFLOW_SERVER_TEST_EDMORE to EDMORE's MCP address, a comma, and its twin's host:port")
     url, address = edmore_live.split(",")
-    through, direct = McpScope(url), connect(address)
+    through, direct = EdmoreScope(url), connect(address)
     yield through, direct
     through.close()
     direct.close()
@@ -549,13 +567,13 @@ def test_a_scan_of_fixed_size_is_offered_at_that_size_only(reach, monkeypatch):
     server = asyncroscopy(fixed_size=True)
     server.state["imsize"] = 64
 
-    def tiled(scope, path, kind=""):                                   # this server keeps no pixel size with the counts
+    def fetch(data, path, kind):                                   # this server keeps no pixel size with the counts
         if path.startswith("array/full"):
             return counts.tobytes()
         return json.dumps({"data": {"attributes": {"structure_family": "array", "metadata": {},
                                                    "structure": {"shape": [64, 64], "data_type": {"endianness": "little", "kind": "u", "itemsize": 2}}}}}).encode()
 
-    monkeypatch.setattr(McpScope, "_tiled", tiled)
+    monkeypatch.setattr(TiledData, "fetch", fetch)
     scope = reach(server)
     with pytest.raises(ScopeError, match="scans 64 x 64 pixels and has no tool to change that; ask for size 64"):
         scope.act("acquire.scan", size=128)

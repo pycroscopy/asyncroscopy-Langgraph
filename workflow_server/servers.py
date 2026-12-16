@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any, Iterable
 from urllib.parse import urlsplit
 
 from .call_mcp_server import Link, content, pictures, refused, shown
-from .mcp_scope import McpScope
+from .edmore_scope import open_scope
 from .roles import ScopeError, TextEnum, roles
 from .scope import Scope, Values, connect
 from .settings import ServerSettings, Settings, is_loopback
@@ -214,7 +214,7 @@ class Connected(Scope):
             server.state, server.problem = ServerState.CONNECTED, ""
             declared = {}
             try:
-                server.scope = McpScope(server.link, device=one.device or None)
+                server.scope = open_scope(server.link, one.device or None)
                 declared = server.scope.declared
             except ScopeError as problem:
                 server.instrument = True

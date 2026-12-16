@@ -448,7 +448,7 @@ def test_agent_tools_may_not_share_a_name(library, sweep):
 
 
 def test_a_second_instrument_that_failed_to_load_offers_nothing(library, monkeypatch, analysis):
-    monkeypatch.setattr(servers, "McpScope", lambda link, device=None: (_ for _ in ()).throw(ScopeError("more than one device here could be the microscope")))
+    monkeypatch.setattr(servers, "open_scope", lambda link, device=None: (_ for _ in ()).throw(ScopeError("more than one device here could be the microscope")))
     scope = Connected(from_raw({"servers": {"maths": {"url": analysis[1]}}}), library)
     assert scope.tools() == {} and scope.status()[0]["in_use"] is False
     scope.close()

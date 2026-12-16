@@ -18,7 +18,9 @@ README.md says how to use the workflow server. This file says which module does 
 | `expressions.py` | The `{node.output}` expressions in a workflow |
 | `steps.py`, `file_steps.py` | The calculations. `file_steps.py` holds those that write files |
 | `scope.py` | `Scope`, and `DirectScope` for AutoScript |
-| `mcp_scope.py` | `McpScope`, the roles on an asyncroscopy or EDMORE MCP server |
+| `mcp_scope.py` | `McpScope`, the roles on an asyncroscopy MCP server. Its table `SETTINGS` says which tools set and read each role |
+| `edmore_scope.py` | `EdmoreScope`, which adds EDMORE's own tools |
+| `tiled_data.py` | `TiledData`, which reads raw counts from asyncroscopy's data server |
 | `call_mcp_server.py` | `Link`, one connection to an MCP server |
 | `servers.py` | `Connected`, all servers in the config, with one of them as the microscope |
 | `walk_workflow.py` | `Runner`, which runs a workflow without LangGraph |
