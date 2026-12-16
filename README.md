@@ -1,6 +1,6 @@
 # workflow_server
 
-A library of microscope workflows, served to agents over MCP.
+A library of microscope workflows that agents extend, served over MCP to any instrument's MCP server.
 
 A workflow is a graph of steps. It is stored as JSON in a SQLite database and runs as a LangGraph. A node of the graph is one of these:
 
@@ -15,6 +15,19 @@ A workflow without agents runs the same steps every time, without a language mod
 The library holds only workflows that have been proven: each passed a task's judge on every seed without an error. Agents write drafts, which use the proven workflows as parts, and a draft joins the library only when it proves itself. See [The library holds only proven workflows](#the-library-holds-only-proven-workflows).
 
 [OUTLINE.md](OUTLINE.md) says what each module does.
+
+## How it fits together
+
+![The user works through a GUI, CLI, LLM agent, Jupyter notebook or Python script. These reach the workflow MCP server and the MCP server, which drive the microscope through PyTango devices for the scan, stage, microscope, aberration corrector and EELS. Data goes back to the user through a Tiled data server.](docs/images/system_overview.png)
+
+The workflow MCP server sits between the user's interfaces and the microscope. With [asyncroscopy](https://github.com/pycroscopy/asyncroscopy), which serves two digital twins and a physical ThermoFisher Spectra 300 over MCP, the microscope's parts are PyTango devices, so the control does not depend on the vendor. Acquired data goes to a Tiled data server and back to the user and the agent.
+
+![Inside the workflow MCP server: the Author, Run and Search tools; workflows stored in SQLite; a run queue that feeds the LangGraph engine; domain-specific agents and nested LangGraphs as nodes; and roles and tools that reach the instrument through a direct adapter or other MCP servers through an MCP adapter.](docs/images/workflow_server.png)
+
+- The server offers three groups of tools: write a workflow (Author), run it (Run) and find a workflow (Search). Workflows are stored in SQLite.
+- Runs go through a run queue to the LangGraph engine.
+- The engine runs domain-specific agents and nested workflows as nodes.
+- Roles and tools reach the instrument's own API through a direct adapter, or other MCP servers through an MCP adapter.
 
 ## Install
 
@@ -47,7 +60,7 @@ search: {model: nomic-embed-text}
 - `microscope`: the server whose tools become the roles. The tools of a second microscope are not offered, so one workflow cannot drive two instruments.
 - `app`: the Angstrom database. When it is set, the servers saved in Angstrom are connected too.
 - `log`: the folder for the log. The default is the folder `logs` beside the library file. See [The log](#the-log).
-- `agent`: the model for agent nodes. A `url` that ends in `/v1` is an OpenAI-compatible server; the default is Ollama on this computer. `key_env` names the variable that holds a key. `training_data` names a JSONL file. Every model turn is then saved there in the OpenAI chat format, as an example for fine-tuning. `TrainingLog.label` adds a line that grades a conversation, for example with its score.
+- `agent`: the model for agent nodes. A `url` that ends in `/v1` is an OpenAI-compatible server; the default is Ollama on this computer. `key_env` names the variable that holds a key. For Claude at `https://api.anthropic.com/v1`, `workspace` sends a workspace ID. `training_data` names a JSONL file. Every model turn is then saved there in the OpenAI chat format, as an example for fine-tuning. `TrainingLog.label` adds a line that grades a conversation, for example with its score.
 - `search`: the embedding model for `find_nodes`. Without it, the search uses words only and says so.
 
 ## Start the workflow server
