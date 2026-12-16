@@ -13,7 +13,6 @@ from imageio.v3 import imwrite
 from skimage.transform import resize
 
 from .expressions import Names
-from .learn_from_corrections import Corrections
 from .roles import Rule, Rules, ScopeError, Stopped, ValueType, check_args, roles
 from .scope import plain
 from .save_training_data import TrainingLog, openai_messages
@@ -36,16 +35,12 @@ class GaveUp(ScopeError):
     pass
 
 
-class BadArgs(ScopeError):
-    """The model's inputs for a tool were refused before the tool ran."""
-
-
 def arguments(call: Call) -> dict[str, Any]:
     args = call["args"]
     try:
         return json.loads(args or "{}") if isinstance(args, str) else args or {}
     except json.JSONDecodeError as problem:
-        raise BadArgs(f"the arguments are not JSON: {problem}") from None
+        raise ValueError(f"the arguments are not JSON: {problem}") from None
 
 
 def picture(image: np.ndarray) -> str:
@@ -176,19 +171,7 @@ def attempt(job: "Job", agent: "Agent", offered: dict[str, Offer], call: Call, t
         raise ValueError(f"there is no tool {call['name']}; tools: {', '.join([*offered, 'answer', 'give_up'])}")
     _, takes, work = offered[call["name"]]
     label = "/".join([*job.path, call["name"]])
-    def checked_then_run(entry: dict[str, Any]) -> Names:
-        try:
-            checked = check_args(call["name"], args, takes)
-        except (ScopeError, ValueError) as problem:
-            raise BadArgs(str(problem)) from problem
-        return work(checked)
-
-    try:
-        return job.logged({"node": label, "visit": turn + 1, "given": plain(args)}, checked_then_run)
-    except ScopeError as problem:
-        if isinstance(problem.__cause__, BadArgs):
-            raise BadArgs(str(problem)) from problem
-        raise
+    return job.logged({"node": label, "visit": turn + 1, "given": plain(args)}, lambda entry: work(check_args(call["name"], args, takes)))
 
 
 def converse(job: "Job", agent: "Agent", inputs: Names) -> Names:
@@ -204,7 +187,7 @@ def converse(job: "Job", agent: "Agent", inputs: Names) -> Names:
                 {"role": "user", "content": f"{agent.spec['description']}\n\nInputs: {json.dumps(plain(inputs), ensure_ascii=False)}",
                  "images": [picture(image) for image in images_in(inputs)]}]
     turns = agent.spec.get("max_turns") or job.model.settings.max_turns
-    corrections, outcome = Corrections(), {"agent": agent.name, "status": "failed"}
+    outcome = {"agent": agent.name, "status": "failed"}
     try:
         for turn in range(turns):
             text, calls = job.model.ask(name, messages, functions, job)
@@ -222,14 +205,8 @@ def converse(job: "Job", agent: "Agent", inputs: Names) -> Names:
                     got = attempt(job, agent, offered, call, turn)
                     pictures += [(call["name"], image) for image in images_in(got)[:4]]
                     said = json.dumps(plain(got), ensure_ascii=False)
-                    lesson = corrections.worked(call["name"], arguments(call))
-                    if lesson:
-                        agent.book.add_lesson(agent.name, *lesson)
                 except (Stopped, GaveUp):
                     raise
-                except BadArgs as problem:
-                    corrections.refused_call(call["name"], call["args"], problem)
-                    said = f"error: {problem}"
                 except (ScopeError, ValueError) as problem:
                     said = f"error: {problem}"
                 messages.append({"role": "tool", "tool": call["name"], "id": call["id"], "content": said[:longest_reply]})

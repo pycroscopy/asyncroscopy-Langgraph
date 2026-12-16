@@ -74,10 +74,6 @@ class Shelf:
     def tool(self, name: str) -> Spec | None:
         return self.under.tool(name) if self.under else None
 
-    def add_lesson(self, workflow: str, problem: str, fix: str) -> None:
-        if self.under:
-            self.under.add_lesson(workflow, problem, fix)
-
 
 if TYPE_CHECKING:
     from .library import Library
