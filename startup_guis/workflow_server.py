@@ -316,8 +316,8 @@ class ServerWindow(QMainWindow):
         self.start_file.write_text(self.text(), encoding="utf-8")
         group = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else {"start_new_session": True}
         self.process = subprocess.Popen(
-            [sys.executable, "-u", str(project / "startup_scripts" / "workflow_server.py"), "--yaml", str(self.start_file), "--parent-pid", str(os.getpid())],
-            cwd=project, env={**os.environ, "PYTHONIOENCODING": "utf-8"}, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            [sys.executable, "-u", str(project / "startup_scripts" / "workflow_server.py"), "--yaml", str(self.start_file), "--stop-with-input"],
+            cwd=project, env={**os.environ, "PYTHONIOENCODING": "utf-8"}, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             text=True, encoding="utf-8", errors="replace", **group)
         self.show_badge("starting", grey)
         self.start_button.setEnabled(False)

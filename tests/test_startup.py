@@ -93,13 +93,12 @@ def test_a_used_port_is_refused_and_its_owner_is_left_alone(tmp_path, port):
 
 
 def test_a_vanished_parent_stops_the_server(tmp_path, port):
-    parent = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
-    process = launch(workflow_config(tmp_path, port), "--parent-pid", str(parent.pid))
-    read_until_ready(process)
+    command = [sys.executable, "-u", launcher.__file__, "--yaml", str(workflow_config(tmp_path, port)), "--stop-with-input"]
+    start = f"import subprocess, time; server = subprocess.Popen({command!r}, stdin=subprocess.PIPE); time.sleep(60)"
+    parent = subprocess.Popen([sys.executable, "-c", start], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    read_until_ready(parent)
     parent.kill()
-    parent.wait()
-    process.communicate(timeout=30)
-    assert process.returncode == 0
+    parent.communicate(timeout=30)  # ends only when the server has ended too, because it holds the same output
     wait_closed(port)
 
 

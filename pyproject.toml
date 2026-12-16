@@ -8,12 +8,12 @@ version = "0.1.0"
 description = "A library of microscope skills: LangGraphs that agents write and that run without an LLM"
 readme = "README.md"
 requires-python = ">=3.12"
-dependencies = ["langgraph>=1.2", "numpy>=1.26", "scipy>=1.11", "scikit-image>=0.24", "fastmcp>=4", "tifffile", "imageio", "httpx2", "pyyaml", "psutil"]
+dependencies = ["langgraph>=1.2", "numpy>=1.26", "scipy>=1.11", "scikit-image>=0.24", "fastmcp>=4", "tifffile", "imageio", "httpx2", "pyyaml"]
 
 [project.optional-dependencies]
 test = ["pytest"]
 gui = ["PySide6"]
-notebooks = ["jupyter", "matplotlib"]
+notebooks = ["ipykernel"]
 
 [project.scripts]
 workflow-server = "workflow_server.__main__:main"

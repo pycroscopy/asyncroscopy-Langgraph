@@ -1,13 +1,12 @@
 """Start the workflow MCP server from a YAML config. Start the microscope it drives first, from its own repository."""
 import argparse
+import os
 import signal
 import socket
 import sys
 import threading
 from _thread import interrupt_main
 from pathlib import Path
-
-import psutil
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -23,30 +22,31 @@ def port_in_use(host: str, port: int) -> bool:
         return False
 
 
-def stop_with(parent: psutil.Process) -> None:
-    parent.wait()
+def stop_at_end_of_input() -> None:
+    """Stop when standard input closes. The system closes it when the program that holds the other end ends, also in a crash."""
+    while os.read(0, 1024):  # sys.stdin would hold a lock that crashes Python when it exits
+        pass
     interrupt_main()
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--yaml", required=True, metavar="PATH", help="the config to start from")
-    parser.add_argument("--parent-pid", type=int, help="stop when this process ends")
+    parser.add_argument("--stop-with-input", action="store_true", help="stop when standard input closes, so that this server ends with the program that started it")
     args = parser.parse_args(argv)
     try:
         settings = read_settings(args.yaml)
         if port_in_use(settings.http_host, settings.http_port):
             raise ValueError(f"port {settings.http_port} is already in use by another program")
-        parent = psutil.Process(args.parent_pid) if args.parent_pid else None
-    except (OSError, ValueError, psutil.NoSuchProcess) as problem:
+    except (OSError, ValueError) as problem:
         print(f"Failed: {problem}", flush=True)
         return 1
     # Ctrl+Break and SIGTERM must unwind like Ctrl+C, so that a running workflow puts its settings back.
     for name in ("SIGBREAK", "SIGTERM"):
         if hasattr(signal, name):
             signal.signal(getattr(signal, name), signal.default_int_handler)
-    if parent:
-        threading.Thread(target=stop_with, args=(parent,), daemon=True).start()
+    if args.stop_with_input:
+        threading.Thread(target=stop_at_end_of_input, daemon=True).start()
     try:
         return workflow_server(["--config", args.yaml, "serve"])
     except KeyboardInterrupt:
