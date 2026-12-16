@@ -68,3 +68,15 @@ def test_each_candidates_conversation_is_labelled_with_its_development_seeds_onl
     labels = [line["outcome"] for line in TrainingLog(file).lines()]
     assert [(label["status"], label["workflow"], label["passed"], label["of"]) for label in labels] == [("reported", "v1", 0, 5), ("reported", "v2", 5, 5)]
     assert all(max(label["seeds"]) < 101 for label in labels)
+
+
+def test_a_repair_goes_on_from_the_best_candidate(tmp_path: Path) -> None:
+    factory = Scripted(Namespace(out=str(tmp_path)), passes_at=3)
+
+    def scored(name, *misses):
+        return {"name": name, "development": [{"seed": seed, "passed": far <= 1, "error": "", "miss": far} for seed, far in enumerate(misses, 1)]}
+
+    assert factory.best([{"name": "v1"}]) is None
+    near, far, part = scored("v1", 2, 2, 2), scored("v2", 9, 9, 9), scored("v3", 1, 50, 50)
+    assert factory.best([near, far, {"name": "invalid"}])["name"] == "v1"
+    assert factory.best([near, part, far])["name"] == "v3"

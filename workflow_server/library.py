@@ -47,7 +47,7 @@ class Verdict:
     """What a judge found when it ran a workflow as a task's skill on some seeds. Only a clean pass on every seed proves it."""
     task: str
     bench: str  # the twin or microscope that judged it, such as edmore-twin
-    runs: list[Row] = field(default_factory=list)  # one per seed: seed, passed, clean, seconds, error
+    runs: list[Row] = field(default_factory=list)  # one per seed: seed, passed, clean, seconds, error, and miss and measured when the judge has them
     score: float = 0.0
     problems: list[str] = field(default_factory=list)  # why it could not be judged at all
 
@@ -61,8 +61,39 @@ class Verdict:
         passed, clean = sum(run["passed"] for run in self.runs), sum(run["clean"] for run in self.runs)
         return f"{passed}/{len(self.runs)} seeds passed, {clean} of them without a skill error, on {self.bench}; score {self.score:.3f}"
 
+    def rank(self) -> tuple[int, int, int, bool, float]:
+        """Larger is better: clean passes, then passes, then runs that finished, then whether it moved anything, then how near it came."""
+        if self.problems or not self.runs:
+            return (0, 0, -1, False, float("-inf"))
+        misses = [run["miss"] for run in self.runs if run.get("miss") is not None]
+        return (sum(run["clean"] for run in self.runs), sum(run["passed"] for run in self.runs), sum(not run["error"] for run in self.runs),
+                not self.still(), -sum(misses) / len(misses) if misses else float("-inf"))
+
+    def still(self) -> bool:
+        """Whether every seed ended where it started. Such a workflow can end nearer the goal than one that tries, so it ranks below it."""
+        return bool(self.runs) and all(unmoved(run.get("measured") or {}) for run in self.runs)
+
+    def details(self) -> str:
+        """One line per seed, with what the judge measured."""
+        if self.problems:
+            return "could not be judged: " + "; ".join(self.problems)
+        lines = []
+        for run in self.runs:
+            far = f", {run['miss']:.3g} times the limit" if run.get("miss") is not None else ""
+            measured = f", measured {json.dumps(run['measured'])}" if run.get("measured") else ""
+            lines.append(f"seed {run['seed']}: {'passed' if run['passed'] else 'FAILED'}{far}{measured}" + (f", error: {run['error'][:300]}" if run["error"] else ""))
+        if self.still():
+            lines.append("Every seed ended exactly where it started. Either the workflow never set the value, or its restore list put it back.")
+        return "\n".join(lines)
+
     def errors(self, most: int = 3) -> list[str]:
         return list(dict.fromkeys(run["error"][:300] for run in self.runs if run["error"]))[:most]
+
+
+def unmoved(measured: dict[str, Any]) -> bool:
+    """Whether the judge measured the same value at the start and at the end, as with start_um and end_um."""
+    ends = [(measured.get("start" + key[3:]), value) for key, value in measured.items() if key.startswith("end")]
+    return bool(ends) and all(start == end for start, end in ends)
 
 
 def tried(spec: Spec | None, most: int = 1500) -> str:
@@ -346,6 +377,11 @@ class Library:
             self.home.db.execute("insert into trials(task, workflow, hash, spec, verdict, created) values(?,?,?,?,?,?)",
                                  (verdict.task, name, row["hash"] if row else "", json.dumps(row["spec"] if row else None), json.dumps(asdict(verdict)), time.time()))
 
+    def tries(self, task: str, name: str) -> list[tuple[Spec, Verdict]]:
+        """Each failed try at task that was saved as workflow name, oldest first, as it was written."""
+        found = self.home.rows("select spec, verdict from trials where task=? and workflow=? and spec!='null' order by id", (task, name))
+        return [(json.loads(row["spec"]), Verdict(**json.loads(row["verdict"]))) for row in found]
+
     def trials(self, task: str = "", text: str = "", most: int = 3) -> list[Row]:
         """The latest tries that failed, for task or with words of text, newest first."""
         found = self.home.rows("select task, workflow, spec, verdict, created from trials where ?='' or task=? order by id desc limit 200", (task, task))
@@ -390,6 +426,12 @@ class Drafts(Library):
             now = self.library.latest(name)
             if not now or now["spec"] != spec or now["guide"] != guide:
                 self._store(entry(spec, book).check(), guide, Author.SHIPPED, "")
+
+    def go_back(self, spec: Spec) -> None:
+        """Make spec, an earlier version of a draft, the newest version again."""
+        now = self.own(spec["name"])
+        if not now or now["spec"] != spec:
+            self._store(entry(spec, self).check(), now["guide"] if now else "", Author.AGENT, "the best try so far")
 
     def own(self, name: str) -> Row | None:
         """The newest draft of name, and not the proven workflow."""

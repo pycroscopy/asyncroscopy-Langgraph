@@ -9,7 +9,7 @@ from typing import Protocol
 
 from .challenge import Task
 from .export import score
-from .library import Drafts, Library, Verdict, shipped_proofs, shipped_specs
+from .library import Drafts, Library, Verdict, shipped_proofs, shipped_specs, tried
 
 
 class Judge(Protocol):
@@ -18,6 +18,19 @@ class Judge(Protocol):
     def __call__(self, task: Task, library: Library, name: str) -> Verdict:
         """Run workflow name from library as the skill for task on the judge's seeds."""
         ...
+
+
+# What the scorer of challenge 3.13 measures for each task, and the largest error that passes.
+limits = {Task.TEM_AUTOFOCUS: ("defocus_nm", 50), Task.EUCENTRIC_HEIGHT: ("end_um", 0.5), Task.CENTER_C2_APERTURE: ("end", 0.01),
+          Task.FIND_PARTICLES: ("f1", 0.4), Task.RASTER_COUNT: ("relative_error", 0.15)}
+
+
+def miss(task: Task, run: dict) -> float | None:
+    """How far a scored run ended from the goal, as a multiple of the limit: 1 or less passes."""
+    key, limit = limits[Task(task)]
+    if run.get(key) is None:
+        return None
+    return round(abs(1 - run[key] if key == "f1" else run[key]) / limit, 3)
 
 
 @dataclass(frozen=True)
@@ -31,7 +44,8 @@ class ChallengeJudge:
     def __call__(self, task: Task, library: Library, name: str) -> Verdict:
         got = score(task, library, name, self.challenges, self.port, list(self.seeds))
         runs = [{"seed": run["seed"], "passed": bool(run["ok"]), "clean": bool(run["ok"]) and not run.get("error"),
-                 "seconds": round(run["seconds"], 1), "error": run.get("error") or ""} for run in got.get("runs") or []]
+                 "seconds": round(run["seconds"], 1), "error": run.get("error") or "", "miss": miss(task, run),
+                 "measured": {key: value for key, value in run.items() if key not in ("seed", "ok", "seconds", "error")}} for run in got.get("runs") or []]
         problems = list(got.get("problems") or [])
         if not runs and not problems:
             problems = ["the scorer returned no runs"]
@@ -76,13 +90,26 @@ def ship(task: Task, drafts: Drafts, name: str, outcome: Outcome) -> bool:
     return True
 
 
-def tries_text(library: Library, task: Task) -> str:
-    """The failed tries at task, for the request to a model: what each tried and what the judge found."""
-    tries = library.trials(str(task))
-    if not tries:
+def improve(task: Task, drafts: Drafts, name: str) -> str:
+    """Put the best failed try at task back as draft name, and say to a model how far it got and what made it worse.
+
+    Returns "" when there is no earlier try. Tries last in the library, so a later session goes on from the best one."""
+    tries = drafts.library.tries(str(task), name)
+    for best in sorted(range(len(tries)), key=lambda i: (tries[i][1].rank(), i), reverse=True):
+        try:
+            drafts.go_back(tries[best][0])
+            break
+        except (KeyError, ValueError):  # it used a draft that is gone
+            continue
+    else:
         return ""
-    parts = [f"Earlier tries at {task} that did not prove themselves. Do not repeat what failed:"]
-    for one in tries:
-        errors = "".join(f"\n  error: {error}" for error in one["errors"])
-        parts.append(f"- {one['workflow']}: {one['found']}{errors}\n  nodes:\n    " + one["tried"].replace("\n", "\n    "))
-    return "\n".join(parts)
+    spec, verdict = tries[best]
+    parts = [f"Your best draft so far is saved as {name}. Improve it; do not start again. View it, work out from the results below why it misses, "
+             f"and patch it under the same name. Keep the nodes that work. If its method cannot reach the limit, replace only the nodes of that method.\n"
+             f"Its results:\n{verdict.details()}"]
+    kept = set(tried(spec, 10**6).splitlines())
+    for other, found in [one for i, one in enumerate(tries) if i != best and one[0] != spec][-3:]:
+        changed = [line for line in tried(other, 10**6).splitlines() if line not in kept]
+        parts.append("Another version did no better. Its nodes that differ:\n" + ("\n".join(changed)[:1500] or "(only edges, inputs or outputs)")
+                     + f"\nIts results:\n{found.details()}")
+    return "\n\n".join(parts)

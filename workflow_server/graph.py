@@ -477,7 +477,7 @@ class Workflow(Entry):
         ahead, back = reach(FIRST, links), reach(LAST, [(b, a) for a, b in links])
         for name in self.nodes:
             if name not in ahead:
-                bad.append(f"node {name} is never reached from start")
+                bad.append(f"node {name} is never reached from start; add an edge to it, or remove it with a patch that has \"{name}\": null in nodes")
             elif name not in back:
                 bad.append(f"node {name} never gets to end")
         unlimited = []

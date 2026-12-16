@@ -27,7 +27,8 @@ from write_workflows_with_model import author as make_author  # noqa: E402
 
 from workflow_server.challenge import Task  # noqa: E402
 from workflow_server.export import assemble  # noqa: E402
-from workflow_server.library import Drafts, Library  # noqa: E402
+from workflow_server.library import Drafts, Library, Verdict  # noqa: E402
+from workflow_server.proving import miss  # noqa: E402
 from workflow_server.roles import TextEnum  # noqa: E402
 from workflow_server.save_training_data import TrainingLog  # noqa: E402
 
@@ -73,14 +74,25 @@ class Factory:
         attempt, name = state["attempt"] + 1, f"factory_{state['task']}_v{state['attempt'] + 1}"
         text = re.sub(r"named agent_\w+", f"named {name}", state["brief"])
         if attempt > 1:
-            text += (f"\n\nThis is repair {attempt - 1} of {self.attempts - 1}. The previous candidate was {state['name']}; view it before you change "
-                     f"anything. Development results:\n{json.dumps(state.get('problems') or state.get('development'), indent=1)[:4000]}\n"
-                     f"Save the fixed workflow as {name}.")
+            best = self.best(state["history"])
+            text += f"\n\nThis is repair {attempt - 1} of {self.attempts - 1}."
+            if best:
+                text += (f" The best candidate so far is {best['name']}. Improve it; do not start again. View it before you change anything, and keep the "
+                         f"nodes that work. Its development results:\n{json.dumps(best['development'], indent=1)[:4000]}")
+            if not best or best["name"] != state["name"]:
+                text += (f"\nThe last candidate, {state['name']}, {'did no better' if best else 'failed'}. Its results:\n"
+                         f"{json.dumps(state.get('problems') or state.get('development'), indent=1)[:2000]}")
+            text += f"\nSave the improved workflow as {name}."
         began = time.time()
         talk = asyncio.run(make_author(self.options).write(text))
         entry = {"attempt": attempt, "name": name, "seconds": round(time.time() - began, 1), "tool_calls": len(talk["calls"]),
                  "summary": talk["report"][:600], "conversation": talk["conversation"]}
         return {"attempt": attempt, "name": name, "history": [*state["history"], entry]}
+
+    def best(self, history: list[dict[str, Any]]) -> dict[str, Any] | None:
+        """The candidate that came nearest on the development seeds; of two that are as good, the later one."""
+        scored = [entry for entry in history if entry.get("development")]
+        return max(reversed(scored), key=lambda entry: Verdict("", "", [{**case, "clean": case["passed"], "measured": json.loads(case.get("result") or "{}")} for case in entry["development"]]).rank(), default=None)
 
     def validate(self, state: Campaign) -> Campaign:
         library = Drafts.beside(Library(self.options.db))
@@ -113,7 +125,7 @@ class Factory:
         (folder / "scorer.txt").write_text(done.stdout + done.stderr, encoding="utf-8")
         scored = folder / "result.json"
         runs = json.loads(scored.read_text(encoding="utf-8"))["tasks"][task].get("runs", []) if scored.exists() else []
-        cases = [{"seed": run.pop("seed"), "passed": bool(run.pop("ok")) and not run.get("error"), "seconds": run.pop("seconds"), "error": run.pop("error") or "",
+        cases = [{"miss": miss(task, run), "seed": run.pop("seed"), "passed": bool(run.pop("ok")) and not run.get("error"), "seconds": run.pop("seconds"), "error": run.pop("error") or "",
                   "result": json.dumps(run), "export_hash": report.export_hash} for run in runs]
         if len(cases) != len(seeds):
             raise RuntimeError(f"the scorer gave {len(cases)} results for {len(seeds)} seeds: {(done.stdout + done.stderr)[-600:]}")
