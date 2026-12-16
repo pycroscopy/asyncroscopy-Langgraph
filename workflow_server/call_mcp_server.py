@@ -1,3 +1,5 @@
+"""Link, one connection to an MCP server, for code that is not async. Its event loop runs in a thread of its own."""
+
 import asyncio
 import base64
 import io

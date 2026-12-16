@@ -1,0 +1,179 @@
+"""Checks on the parts of a workflow that need no library: its input rules and its edges.
+
+Each check returns a list of problems in plain words, which a model can read and fix. graph.py calls them.
+"""
+
+import difflib
+import json
+import re
+from typing import Any, Iterable, Iterator
+
+from .roles import Rule, Rules, ValueType, check_value, types
+from .walk_workflow import END, START, Edge, Spec
+from .walk_workflow import edge_routes as routes
+
+Link = tuple[str, str]  # one arrow of the graph: from, to
+
+name_rule = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
+input_types = (*types, ValueType.IMAGE)
+edge_keys = {"from", "to", "when", "otherwise", "max_visits"}
+
+
+def close_to(word: Any, options: Iterable[Any]) -> str:
+    near = difflib.get_close_matches(str(word), [str(o) for o in options], 3, 0.5)
+    return f" Did you mean {' or '.join(near)}?" if near else ""
+
+
+def is_number(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def is_whole(value: Any, low: int, high: int) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and low <= value <= high
+
+
+# ---- rules for inputs and answers ----
+
+
+def rule_problems(what: str, rules: Rules) -> list[str]:
+    """What is wrong with the rules for the inputs of a workflow, or the answer of an agent."""
+    bad = []
+    for name, rule in rules.items():
+        if not name_rule.match(name):
+            bad.append(f"{what} name {name!r} must be lowercase letters, digits and underscores")
+        bad += one_rule_problems(f"{what} {name}", rule)
+    return bad
+
+
+def one_rule_problems(label: str, rule: Rule) -> list[str]:
+    if not isinstance(rule, dict) or rule.get("type") not in input_types:
+        return [f"{label} needs a type: {', '.join(input_types)}"]
+    low, high = rule.get("min"), rule.get("max")
+    if any(end is not None and not is_number(end) for end in (low, high)):
+        return [f"{label}: min and max must be numbers"]
+    bad = []
+    if low is not None and high is not None and low > high:
+        bad.append(f"{label}: min is above max")
+    if rule.get("choices") is not None and not isinstance(rule["choices"], list):
+        return bad + [f"{label}: choices must be a list"]
+    if rule.get("default") is not None:
+        try:
+            check_value(f"{label} default", rule["default"], rule)
+        except ValueError as problem:
+            bad.append(str(problem))
+    return bad
+
+
+# ---- edges ----
+
+
+def arrows(edges: list) -> Iterator[Link]:
+    """Every arrow that the edges draw. An edge with a condition draws two."""
+    for edge in routes(edges):
+        yield edge["from"], edge["to"]
+        if edge["when"] is not None:
+            yield edge["from"], edge["otherwise"]
+
+
+def reach(begin: str, links: list[Link], without: str | None = None) -> set[str]:
+    """The nodes that can be reached from begin along links, without going through one of them."""
+    seen, todo = set(), [begin]
+    while todo:
+        here = todo.pop()
+        if here in seen or here == without:
+            continue
+        seen.add(here)
+        todo += [b for a, b in links if a == here]
+    return seen
+
+
+def edge_problems(edges: list, nodes: dict[str, Spec]) -> list[str]:
+    """What is wrong with the edges. Each stage needs the one before it to be right, so the first that fails ends the check."""
+    bad = [problem for edge in edges for problem in shape_problems(edge)]
+    if bad:
+        return bad
+    links = list(arrows(edges))
+    bad = place_problems(links, nodes)
+    if bad:
+        return bad
+    return leaving_problems(edges, links, nodes) + reach_problems(links, nodes) + loop_problems(edges)
+
+
+def shape_problems(edge: Any) -> list[str]:
+    shown = json.dumps(edge)
+    if not isinstance(edge, dict):
+        if isinstance(edge, list) and len(edge) == 2:
+            return []
+        return [f"edge {shown} must be [from, to] or an object with from, to, when, otherwise and max_visits"]
+    bad = []
+    extra = sorted(set(edge) - edge_keys)
+    if extra:
+        bad.append(f"edge {shown} has unknown keys {', '.join(extra)}")
+    if ("when" in edge) != ("otherwise" in edge):
+        bad.append(f"edge {shown} needs both when and otherwise, or neither")
+    if "when" in edge and not isinstance(edge["when"], str):
+        bad.append(f"edge {shown}: when must be an expression")
+    return bad
+
+
+def place_problems(links: list[Link], nodes: dict[str, Spec]) -> list[str]:
+    bad, known = [], {START, END, *nodes}
+    for begin, end in links:
+        for place in (begin, end):
+            if place not in known:
+                bad.append(f"an edge names {place!r}, which is not a node.{close_to(place, known)}")
+        if begin == END or end == START:
+            bad.append(f"the edge from {begin} to {end} goes the wrong way")
+    return bad
+
+
+def leaving_problems(edges: list, links: list[Link], nodes: dict[str, Spec]) -> list[str]:
+    bad = []
+    for name in nodes:
+        leaving = sum(edge["from"] == name for edge in routes(edges))
+        if leaving > 1:
+            bad.append(
+                f"node {name} has {leaving} edges leaving it; "
+                "give it one edge, with when and otherwise if it must choose"
+            )
+    if sum(begin == START for begin, _ in links) != 1:
+        bad.append("exactly one edge must leave start, and it can have no condition")
+    return bad
+
+
+def reach_problems(links: list[Link], nodes: dict[str, Spec]) -> list[str]:
+    bad = []
+    from_start = reach(START, links)
+    to_end = reach(END, [(end, begin) for begin, end in links])
+    for name in nodes:
+        if name not in from_start:
+            bad.append(
+                f"node {name} is never reached from start; add an edge to it, "
+                f'or remove it with a patch that has "{name}": null in nodes'
+            )
+        elif name not in to_end:
+            bad.append(f"node {name} never gets to end")
+    return bad
+
+
+def loop_problems(edges: list) -> list[str]:
+    """Every loop must go through an edge with max_visits, so that each run ends."""
+    bad, unlimited = [], []
+    for edge in routes(edges):
+        if edge["max_visits"] is None:
+            unlimited += edge_links(edge)
+        elif not is_whole(edge["max_visits"], 1, 1000):
+            bad.append(f"max_visits on the edge from {edge['from']} must be a whole number from 1 to 1000")
+    for begin, end in unlimited:
+        if begin in reach(end, unlimited):
+            bad.append(
+                f"the loop through {begin} and {end} has no limit; put max_visits on its conditional edge"
+            )
+            break
+    return bad
+
+
+def edge_links(edge: Edge) -> list[Link]:
+    return [
+        (edge["from"], edge[key]) for key in ("to", "otherwise") if key == "to" or edge["when"] is not None
+    ]

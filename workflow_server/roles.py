@@ -1,3 +1,5 @@
+"""The roles: what a microscope can do, in SI units, whatever software drives it. Also the rules that check values."""
+
 import math
 from dataclasses import dataclass, field
 from enum import Enum

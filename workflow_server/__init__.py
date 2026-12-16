@@ -1,3 +1,5 @@
+"""A library of microscope workflows, which agents write and which run without a language model."""
+
 from .agents import Model
 from .graph import Agent, Workflow, run
 from .library import Drafts, Library

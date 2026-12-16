@@ -1,3 +1,5 @@
+"""Search by meaning, with an embedding model, and by words, with SQLite. Words alone are enough when there is no model."""
+
 import hashlib
 import re
 import sqlite3

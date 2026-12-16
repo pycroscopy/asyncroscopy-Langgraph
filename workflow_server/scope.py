@@ -1,3 +1,5 @@
+"""Scope, the microscope as a set of roles, and DirectScope, which reaches it through AutoScript."""
+
 import importlib
 import json
 import threading

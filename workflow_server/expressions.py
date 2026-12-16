@@ -1,3 +1,10 @@
+"""The expressions in a workflow, such as "{shot.image}" or "{focus.defocus_m * 2}".
+
+parse turns the text into Python's syntax tree, and solve walks that tree. Only the kinds of node in solvers are
+allowed, so an expression can read values and calculate, and can do nothing else. A name is the name of a node in the
+workflow, and stands for that node's outputs.
+"""
+
 import ast
 import math
 import operator
@@ -48,6 +55,8 @@ operators = {
 
 
 class NotReady(KeyError):
+    """The expression needs the output of a node that has not run yet."""
+
     def __str__(self) -> str:
         return self.args[0]
 
@@ -72,6 +81,7 @@ def parse(text: str) -> ast.expr:
 
 
 def lookup(value: Any, key: Any, label: str) -> Any:
+    """value[key] for a node's outputs. The key "all" is only there after a second visit, so it can be not ready."""
     if isinstance(value, dict) and key in value:
         return value[key]
     if value is not None and not isinstance(value, dict):
@@ -81,94 +91,162 @@ def lookup(value: Any, key: Any, label: str) -> Any:
     raise NotReady(f"{label} is not there yet")
 
 
-def solve(node: ast.AST, names: Names) -> Any:
-    if isinstance(node, ast.Constant):
-        if node.value is None or isinstance(node.value, (int, float, str)):
-            return node.value
-    elif isinstance(node, ast.Name):
-        if node.id in names:
-            return names[node.id]
-        if node.id.lower() in constants:
-            return constants[node.id.lower()]
-        raise NotReady(f"{node.id} has no output yet")
-    elif isinstance(node, ast.Attribute):
-        return lookup(solve(node.value, names), node.attr, ast.unparse(node))
-    elif isinstance(node, ast.Subscript):
-        value = solve(node.value, names)
-        if isinstance(node.slice, ast.Slice):
-            if node.slice.step is not None:
-                raise ValueError(f"{ast.unparse(node)}: a slice cannot have a step")
-            ends = [
-                None if part is None else solve(part, names) for part in (node.slice.lower, node.slice.upper)
-            ]
-            return value[ends[0] : ends[1]]
-        key = solve(node.slice, names)
-        if hasattr(value, "ndim") and not isinstance(key, int):
-            raise ValueError(f"{ast.unparse(node)}: an array takes one whole number as index")
-        written = isinstance(node.slice, ast.Constant) or (
-            isinstance(node.slice, ast.UnaryOp) and isinstance(node.slice.operand, ast.Constant)
-        )
-        if isinstance(key, int) and key < 0 and not written and not isinstance(value, dict):
-            raise NotReady(f"{ast.unparse(node)} is not there yet: the index came out as {key}")
-        if isinstance(value, dict):
-            return lookup(value, key, ast.unparse(node))
-        try:
-            return value[key]
-        except IndexError as problem:
-            raise NotReady(f"{ast.unparse(node)} is not there yet") from problem
-        except TypeError as problem:
-            raise ValueError(f"{ast.unparse(node)}: {problem}") from problem
-    elif isinstance(node, ast.BinOp):
-        left, right = solve(node.left, names), solve(node.right, names)
-        if isinstance(node.op, ast.Pow):
-            return power(left, right)
-        if type(node.op) in operators:
-            if isinstance(node.op, ast.Mult) and (
-                isinstance(left, (str, list, tuple)) or isinstance(right, (str, list, tuple))
-            ):
-                raise ValueError("an expression can only multiply numbers")
-            if isinstance(node.op, ast.Mod) and isinstance(left, str):
-                raise ValueError("an expression cannot format text")
-            return operators[type(node.op)](left, right)
-    elif isinstance(node, ast.UnaryOp) and type(node.op) in operators:
-        return operators[type(node.op)](solve(node.operand, names))
-    elif isinstance(node, ast.BoolOp):
-        value = None
-        for part in node.values:
-            value = solve(part, names)
-            if bool(value) != isinstance(node.op, ast.And):
-                return value
-        return value
-    elif isinstance(node, ast.Compare):
-        left = solve(node.left, names)
-        for op, part in zip(node.ops, node.comparators):
-            right = solve(part, names)
-            if not operators[type(op)](left, right):
-                return False
-            left = right
-        return True
-    elif isinstance(node, ast.IfExp):
-        return solve(node.body if solve(node.test, names) else node.orelse, names)
-    elif isinstance(node, (ast.List, ast.Tuple)):
-        return [solve(part, names) for part in node.elts]
-    elif isinstance(node, ast.Dict) and all(
-        isinstance(key, ast.Constant) and isinstance(key.value, str) for key in node.keys
-    ):
-        return {key.value: solve(part, names) for key, part in zip(node.keys, node.values)}  # type: ignore[union-attr]
-    elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and not node.keywords:
-        if node.func.id == "first":
-            for part in node.args:
-                try:
-                    return solve(part, names)
-                except NotReady:
-                    continue
-            raise NotReady(f"{ast.unparse(node)}: none of these is there yet")
-        if node.func.id in functions:
-            return functions[node.func.id](*[solve(part, names) for part in node.args])
+def refuse(node: ast.AST) -> ValueError:
+    return ValueError(f"an expression cannot use {ast.unparse(node)!r}")
+
+
+def solve_constant(node: ast.Constant, names: Names) -> Any:
+    if node.value is None or isinstance(node.value, (int, float, str)):
+        return node.value
+    raise refuse(node)
+
+
+def solve_name(node: ast.Name, names: Names) -> Any:
+    if node.id in names:
+        return names[node.id]
+    if node.id.lower() in constants:
+        return constants[node.id.lower()]
+    raise NotReady(f"{node.id} has no output yet")
+
+
+def solve_attribute(node: ast.Attribute, names: Names) -> Any:
+    return lookup(solve(node.value, names), node.attr, ast.unparse(node))
+
+
+def solve_subscript(node: ast.Subscript, names: Names) -> Any:
+    value, label = solve(node.value, names), ast.unparse(node)
+    if isinstance(node.slice, ast.Slice):
+        return solve_slice(value, node.slice, label, names)
+    key = solve(node.slice, names)
+    if hasattr(value, "ndim") and not isinstance(key, int):
+        raise ValueError(f"{label}: an array takes one whole number as index")
+    if isinstance(value, dict):
+        return lookup(value, key, label)
+    if isinstance(key, int) and key < 0 and not is_written_number(node.slice):
+        raise NotReady(f"{label} is not there yet: the index came out as {key}")
+    try:
+        return value[key]
+    except IndexError as problem:
+        raise NotReady(f"{label} is not there yet") from problem
+    except TypeError as problem:
+        raise ValueError(f"{label}: {problem}") from problem
+
+
+def is_written_number(node: ast.AST) -> bool:
+    """Whether the author wrote the number itself, such as -1 for the last item, and did not calculate it."""
+    return isinstance(node.operand if isinstance(node, ast.UnaryOp) else node, ast.Constant)
+
+
+def solve_slice(value: Any, part: ast.Slice, label: str, names: Names) -> Any:
+    if part.step is not None:
+        raise ValueError(f"{label}: a slice cannot have a step")
+    first = None if part.lower is None else solve(part.lower, names)
+    last = None if part.upper is None else solve(part.upper, names)
+    return value[first:last]
+
+
+def solve_arithmetic(node: ast.BinOp, names: Names) -> Any:
+    left, right = solve(node.left, names), solve(node.right, names)
+    if isinstance(node.op, ast.Pow):
+        return power(left, right)
+    if type(node.op) not in operators:
+        raise refuse(node)
+    sequences = (str, list, tuple)
+    if isinstance(node.op, ast.Mult) and (isinstance(left, sequences) or isinstance(right, sequences)):
+        raise ValueError("an expression can only multiply numbers")
+    if isinstance(node.op, ast.Mod) and isinstance(left, str):
+        raise ValueError("an expression cannot format text")
+    return operators[type(node.op)](left, right)
+
+
+def solve_sign(node: ast.UnaryOp, names: Names) -> Any:
+    if type(node.op) not in operators:
+        raise refuse(node)
+    return operators[type(node.op)](solve(node.operand, names))
+
+
+def solve_and_or(node: ast.BoolOp, names: Names) -> Any:
+    """Like Python: the first value that decides the answer, and nothing after it is solved."""
+    value = None
+    for part in node.values:
+        value = solve(part, names)
+        if bool(value) != isinstance(node.op, ast.And):
+            return value
+    return value
+
+
+def solve_comparison(node: ast.Compare, names: Names) -> bool:
+    left = solve(node.left, names)
+    for op, part in zip(node.ops, node.comparators):
+        right = solve(part, names)
+        if not operators[type(op)](left, right):
+            return False
+        left = right
+    return True
+
+
+def solve_choice(node: ast.IfExp, names: Names) -> Any:
+    return solve(node.body if solve(node.test, names) else node.orelse, names)
+
+
+def solve_list(node: ast.List | ast.Tuple, names: Names) -> list[Any]:
+    return [solve(part, names) for part in node.elts]
+
+
+def has_text_keys(node: ast.Dict) -> bool:
+    return all(isinstance(key, ast.Constant) and isinstance(key.value, str) for key in node.keys)
+
+
+def solve_dict(node: ast.Dict, names: Names) -> Names:
+    if not has_text_keys(node):
+        raise refuse(node)
+    return {key.value: solve(part, names) for key, part in zip(node.keys, node.values)}
+
+
+def solve_call(node: ast.Call, names: Names) -> Any:
+    if not isinstance(node.func, ast.Name) or node.keywords:
+        raise refuse(node)
+    if node.func.id == "first":
+        return solve_first(node, names)
+    if node.func.id not in functions:
         raise ValueError(
             f"an expression cannot call {node.func.id}; it can call first, {', '.join(functions)}"
         )
-    raise ValueError(f"an expression cannot use {ast.unparse(node)!r}")
+    return functions[node.func.id](*[solve(part, names) for part in node.args])
+
+
+def solve_first(node: ast.Call, names: Names) -> Any:
+    """first(a, b, ...) is the first of its arguments that is ready."""
+    for part in node.args:
+        try:
+            return solve(part, names)
+        except NotReady:
+            continue
+    raise NotReady(f"{ast.unparse(node)}: none of these is there yet")
+
+
+solvers = {
+    ast.Constant: solve_constant,
+    ast.Name: solve_name,
+    ast.Attribute: solve_attribute,
+    ast.Subscript: solve_subscript,
+    ast.BinOp: solve_arithmetic,
+    ast.UnaryOp: solve_sign,
+    ast.BoolOp: solve_and_or,
+    ast.Compare: solve_comparison,
+    ast.IfExp: solve_choice,
+    ast.List: solve_list,
+    ast.Tuple: solve_list,
+    ast.Dict: solve_dict,
+    ast.Call: solve_call,
+}
+
+
+def solve(node: ast.AST, names: Names) -> Any:
+    """The value of a node of the syntax tree, with names for the outputs of the workflow's nodes."""
+    if type(node) not in solvers:
+        raise refuse(node)
+    return solvers[type(node)](node, names)
 
 
 def evaluate(text: str, names: Names) -> Any:
@@ -176,6 +254,7 @@ def evaluate(text: str, names: Names) -> Any:
 
 
 def fill(value: Any, names: Names) -> Any:
+    """value with every expression in it, at any depth, replaced by its result."""
     if is_expression(value):
         return evaluate(value[1:-1], names)
     if isinstance(value, dict):
@@ -185,67 +264,56 @@ def fill(value: Any, names: Names) -> Any:
     return value
 
 
-allowed = (
-    ast.Constant,
-    ast.Name,
-    ast.Attribute,
-    ast.Subscript,
-    ast.Slice,
-    ast.BinOp,
-    ast.UnaryOp,
-    ast.BoolOp,
-    ast.Compare,
-    ast.IfExp,
-    ast.List,
-    ast.Tuple,
-    ast.Dict,
-    ast.Call,
-    ast.operator,
-    ast.unaryop,
-    ast.boolop,
-    ast.cmpop,
-    ast.expr_context,
-)
+allowed = (*solvers, ast.Slice, ast.operator, ast.unaryop, ast.boolop, ast.cmpop, ast.expr_context)
 
 
 def references(text: str) -> list[tuple[str, list[str], bool]]:
+    """What an expression reads, found without solving it, to check a workflow before it runs.
+
+    Each entry is a name, the attributes read from it, and whether it is inside first(), where it may be not ready.
+    An expression with something that is not allowed raises ValueError."""
     found: list[tuple[str, list[str], bool]] = []
 
-    def walk(node: ast.AST, sheltered: bool) -> None:
-        if (
-            not isinstance(node, allowed)
-            or isinstance(node, ast.Dict)
-            and not all(isinstance(key, ast.Constant) and isinstance(key.value, str) for key in node.keys)
-        ):
-            raise ValueError(
-                f"an expression cannot use {ast.unparse(node)!r}; it can use names, numbers, text, lists, "
-                "dicts with text keys, arithmetic, comparisons, and, or, not, x if c else y, and calls"
-            )
+    def walk(node: ast.AST, inside_first: bool) -> None:
+        check_allowed(node)
         if isinstance(node, ast.Call):
-            if node.keywords:
-                raise ValueError(f"an expression cannot name arguments: {ast.unparse(node)!r}")
-            called = node.func.id if isinstance(node.func, ast.Name) else ast.unparse(node.func)
-            if called != "first" and called not in functions:
-                raise ValueError(
-                    f"an expression cannot call {called}; it can call first, {', '.join(functions)}"
-                )
             for part in node.args:
-                walk(part, sheltered or called == "first")
+                walk(part, inside_first or called_name(node) == "first")
             return
-        chain = []
-        here = node
-        while isinstance(here, ast.Attribute):
-            chain.insert(0, here.attr)
-            here = here.value
-        if isinstance(here, ast.Name):
-            if here.id.lower() not in constants or chain:
-                found.append((here.id, chain, sheltered))
-            return
-        for part in ast.iter_child_nodes(here if chain else node):
-            walk(part, sheltered)
+        attributes = []
+        while isinstance(node, ast.Attribute):
+            attributes.insert(0, node.attr)
+            node = node.value
+        if isinstance(node, ast.Name):
+            if node.id.lower() not in constants or attributes:
+                found.append((node.id, attributes, inside_first))
+        elif attributes:
+            walk(node, inside_first)
+        else:
+            for part in ast.iter_child_nodes(node):
+                walk(part, inside_first)
 
     walk(parse(text), False)
     return found
+
+
+def called_name(node: ast.Call) -> str:
+    return node.func.id if isinstance(node.func, ast.Name) else ast.unparse(node.func)
+
+
+def check_allowed(node: ast.AST) -> None:
+    if not isinstance(node, allowed) or (isinstance(node, ast.Dict) and not has_text_keys(node)):
+        raise ValueError(
+            f"an expression cannot use {ast.unparse(node)!r}; it can use names, numbers, text, lists, "
+            "dicts with text keys, arithmetic, comparisons, and, or, not, x if c else y, and calls"
+        )
+    if isinstance(node, ast.Call):
+        if node.keywords:
+            raise ValueError(f"an expression cannot name arguments: {ast.unparse(node)!r}")
+        if called_name(node) != "first" and called_name(node) not in functions:
+            raise ValueError(
+                f"an expression cannot call {called_name(node)}; it can call first, {', '.join(functions)}"
+            )
 
 
 def expressions_in(value: Any) -> Iterator[str]:

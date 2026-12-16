@@ -1,3 +1,5 @@
+"""The YAML config: which servers to connect, which one is the microscope, and the models. Every mistake is listed at once."""
+
 import ipaddress
 import os
 import re
@@ -16,6 +18,12 @@ keys = {
     "library": {"database"},
     "agent": {"url", "model", "key_env", "max_turns", "timeout_s", "context", "training_data"},
     "search": {"url", "model"},
+}
+text_keys = {
+    "mcp": ("name", "http_host"),
+    "library": ("database",),
+    "agent": ("url", "model", "key_env", "training_data"),
+    "search": ("url", "model"),
 }
 server_keys = {"url", "autoscript", "token_env", "device", "enabled", "exclude"}
 
@@ -145,43 +153,65 @@ def number(
 
 
 def from_raw(raw: Any) -> Settings:
+    """The settings from the parsed YAML. Raises one ValueError that lists every problem."""
     if not isinstance(raw, dict):
         raise ValueError("the config must be a YAML mapping")
-    problems = []
+    problems: list[str] = []
     extra = sorted(set(raw) - tops)
     if extra:
         problems.append(f"unknown keys {', '.join(map(str, extra))}; a config has {', '.join(sorted(tops))}")
-    mcp, library, agent, search = (
-        section(raw, name, problems) for name in ("mcp", "library", "agent", "search")
-    )
-    for where, given_section, names in (
-        ("mcp", mcp, ("name", "http_host")),
-        ("library", library, ("database",)),
-        ("agent", agent, ("url", "model", "key_env", "training_data")),
-        ("search", search, ("url", "model")),
-    ):
-        for key in names:
-            if key in given_section and not isinstance(given_section[key], str):
-                problems.append(f"{where}.{key} must be text, not {given_section[key]!r}")
+    given = {name: section(raw, name, problems) for name in keys}
+    for name, texts in text_keys.items():
+        for key in texts:
+            check_text(f"{name}.{key}", given[name].get(key), problems)
     for key in ("microscope", "app"):
-        if raw.get(key) is not None and not isinstance(raw[key], str):
-            problems.append(f"{key} must be text, not {raw[key]!r}")
+        check_text(key, raw.get(key), problems)
+    mcp, agent = given["mcp"], given["agent"]
     number(mcp, "http_port", int, 1, 65535, problems, "mcp")
     number(agent, "max_turns", int, 1, 100, problems, "agent")
     number(agent, "context", int, 2048, 1048576, problems, "agent")
     number(agent, "timeout_s", float, 1, 3600, problems, "agent")
-    allow = mcp.get("allow_network", False)
+    check_network(mcp, problems)
+    servers = read_servers(raw.get("servers") or {}, problems)
+    microscope = str(raw.get("microscope") or "")
+    if microscope and microscope not in [server.name for server in servers]:
+        problems.append(f"microscope is {microscope!r}, which is not one of the enabled servers")
+    if problems:
+        raise ValueError("; ".join(problems))
+    return Settings(
+        database=str(given["library"].get("database", "")),
+        microscope=microscope,
+        app=str(raw.get("app") or ""),
+        servers=tuple(servers),
+        agent=AgentSettings(**agent),
+        search=SearchSettings(**given["search"]),
+        **mcp,
+    )
+
+
+def check_text(where: str, value: Any, problems: list[str]) -> None:
+    if value is not None and not isinstance(value, str):
+        problems.append(f"{where} must be text, not {value!r}")
+
+
+def check_network(mcp: dict[str, Any], problems: list[str]) -> None:
+    """This server has no login, so it listens beyond this computer only when the config says so."""
+    allow, host = mcp.get("allow_network", False), mcp.get("http_host", "127.0.0.1")
     if not isinstance(allow, bool):
         problems.append("mcp.allow_network must be true or false")
-    if not allow and not is_loopback(mcp.get("http_host", "127.0.0.1")):
+    if not allow and not is_loopback(host):
         problems.append(
-            f"mcp.http_host {mcp['http_host']} reaches beyond this computer and this server has no login; use 127.0.0.1, or set mcp.allow_network to true"
+            f"mcp.http_host {host} reaches beyond this computer and this server has no login; "
+            "use 127.0.0.1, or set mcp.allow_network to true"
         )
-    servers = []
-    given = raw.get("servers") or {}
+
+
+def read_servers(given: Any, problems: list[str]) -> list[ServerSettings]:
+    """The servers that are not switched off with enabled: false."""
     if not isinstance(given, dict):
         problems.append("servers must be a mapping of name to url or autoscript")
-        given = {}
+        return []
+    servers = []
     for name, entry in given.items():
         if isinstance(entry, dict) and entry.get("enabled") is False:
             continue
@@ -189,20 +219,7 @@ def from_raw(raw: Any) -> Settings:
             servers.append(server_settings(name, entry))
         except ValueError as problem:
             problems.append(str(problem))
-    microscope = str(raw.get("microscope") or "")
-    if microscope and microscope not in [server.name for server in servers]:
-        problems.append(f"microscope is {microscope!r}, which is not one of the enabled servers")
-    if problems:
-        raise ValueError("; ".join(problems))
-    return Settings(
-        database=str(library.get("database", "")),
-        microscope=microscope,
-        app=str(raw.get("app") or ""),
-        servers=tuple(servers),
-        agent=AgentSettings(**agent),
-        search=SearchSettings(**search),
-        **mcp,
-    )
+    return servers
 
 
 def read_settings(path: str | Path) -> Settings:

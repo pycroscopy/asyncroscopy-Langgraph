@@ -1,3 +1,5 @@
+"""The database of workflows: the proven ones in Library, and those being written in Drafts."""
+
 import json
 import os
 import sqlite3
@@ -406,6 +408,21 @@ class Library:
             {**row, "inputs": json.loads(row["inputs"]), "outputs": json.loads(row["outputs"])}
             for row in found
         ]
+
+    def versions(self, name: str) -> list[Row]:
+        """The latest 20 versions that were saved here, newest first."""
+        return self.rows(
+            "select version, author, request, deleted from versions where name=? order by version desc limit 20",
+            (name,),
+        )
+
+    def spec_of_run(self, run: Row) -> Spec | None:
+        """The spec that a run used. A hash also covers the workflows inside, so the time of the run is the second way."""
+        query = "select spec from versions where name=? and {} order by version desc limit 1"
+        found = self.rows(query.format("hash=?"), (run["workflow"], run["hash"])) or self.rows(
+            query.format("created<=?"), (run["workflow"], run["started"])
+        )
+        return json.loads(found[0]["spec"]) if found else None
 
     def run_record(self, run_id: str) -> Row:
         found = self.home.rows("select * from runs where run_id=?", (run_id,))

@@ -1,3 +1,9 @@
+"""The calculations that a workflow can use as step nodes.
+
+Each one is a plain function under @step, which gives its name, what it does, and the rules for its inputs and outputs.
+A model chooses steps by those texts. Lengths are in metres, with x to the right and y up from the centre of an image.
+"""
+
 import math
 import time
 from dataclasses import dataclass
@@ -35,6 +41,8 @@ def items(doc: str = "", unit: str = "", **more: Any) -> Rule:
 
 @dataclass(frozen=True)
 class Step:
+    """A calculation, with the texts and rules that a model and the checks read."""
+
     name: str
     doc: str
     inputs: Rules
@@ -48,6 +56,8 @@ class Step:
 def step(
     name: str, doc: str, inputs: Rules, outputs: Rules
 ) -> Callable[[Callable[..., Outputs]], Callable[..., Outputs]]:
+    """Register the function below as the step called name."""
+
     def keep(work: Callable[..., Outputs]) -> Callable[..., Outputs]:
         if name in steps:
             raise ValueError(f"there are two steps named {name}")
@@ -253,6 +263,29 @@ def detail(a: np.ndarray) -> np.ndarray:
     return np.sqrt(np.maximum(energy - np.median(energy), 0))
 
 
+def correlation(a: np.ndarray, b: np.ndarray, reversed: bool) -> np.ndarray:
+    """How well b matches a at every shift, with no shift in the middle. reversed is for images of opposite contrast."""
+    window = np.outer(np.hanning(a.shape[0]), np.hanning(a.shape[1]))
+    if reversed:
+        a, b = detail(a), detail(b)
+    else:
+        a, b = (ndimage.gaussian_filter(flat(v, min(v.shape) / 8), 1.0) for v in (a, b))
+    fa, fb = (np.fft.rfft2((v - v.mean()) * window) for v in (a, b))
+    cross = fb * np.conj(fa)
+    if not reversed:  # weaken the strong frequencies, so that fine detail counts too
+        cross = cross / np.maximum(np.abs(cross), 1e-12) ** 0.5
+    return np.fft.fftshift(np.fft.irfft2(cross, s=a.shape))
+
+
+def peak_offset(line: np.ndarray, i: int) -> float:
+    """How far the top of a peak is from its highest sample i, from a parabola through three samples."""
+    if not 0 < i < len(line) - 1:
+        return 0.0
+    left, middle, right = line[i - 1], line[i], line[i + 1]
+    bend = left - 2 * middle + right
+    return float(np.clip(0.5 * (left - right) / bend, -0.5, 0.5)) if bend < 0 else 0.0
+
+
 @step(
     "image_shift",
     "How far the picture moved between two images of the same area.",
@@ -291,38 +324,26 @@ def image_shift(
         raise ValueError("both images need the same size")
     if 0 < trust < 8:
         raise ValueError(
-            f"trust {trust:g} lets noise through: two images of different areas reach a quality of about 8. Use 10, or 0 when the workflow checks quality itself, "
+            f"trust {trust:g} lets noise through: two images of different areas reach a quality of about 8. "
+            "Use 10, or 0 when the workflow checks quality itself, "
             "and give the images more detail, for example with more defocus or a lower magnification"
         )
     if np.array_equal(a, b):
         raise ValueError(
-            "before and after are the same image, so there is nothing to compare; check which image each one names, for example .all[-1] is the newest of a collecting node"
+            "before and after are the same image, so there is nothing to compare; "
+            "check which image each one names, for example .all[-1] is the newest of a collecting node"
         )
-    window = np.outer(np.hanning(a.shape[0]), np.hanning(a.shape[1]))
-    a, b = (
-        detail(v) if reversed else ndimage.gaussian_filter(flat(v, min(v.shape) / 8), 1.0) for v in (a, b)
-    )
-    fa, fb = (np.fft.rfft2((v - v.mean()) * window) for v in (a, b))
-    cross = fb * np.conj(fa)
-    match = np.fft.fftshift(
-        np.fft.irfft2(cross if reversed else cross / np.maximum(np.abs(cross), 1e-12) ** 0.5, s=a.shape)
-    )
+    match = correlation(a, b, reversed)
     row, column = np.unravel_index(int(np.argmax(match)), match.shape)
-
-    def between(line: np.ndarray, i: int) -> float:
-        if not 0 < i < len(line) - 1:
-            return 0.0
-        left, middle, right = line[i - 1], line[i], line[i + 1]
-        bend = left - 2 * middle + right
-        return float(np.clip(0.5 * (left - right) / bend, -0.5, 0.5)) if bend < 0 else 0.0
-
-    x = column + between(match[row], column) - a.shape[1] // 2
-    y = -(row + between(match[:, column], row) - a.shape[0] // 2)
+    x = column + peak_offset(match[row], column) - a.shape[1] // 2
+    y = -(row + peak_offset(match[:, column], row) - a.shape[0] // 2)
     quality = float((match.max() - match.mean()) / max(match.std(), 1e-12))
     if quality < trust:
         raise ValueError(
-            f"the two images do not match well enough (quality {quality:.1f}, less than trust {trust:g}); they may show different areas, or too little detail. "
-            "A lower trust does not make the shift right: give the images more detail, for example with more defocus or a lower magnification"
+            f"the two images do not match well enough (quality {quality:.1f}, less than trust {trust:g}); "
+            "they may show different areas, or too little detail. "
+            "A lower trust does not make the shift right: give the images more detail, "
+            "for example with more defocus or a lower magnification"
         )
     return {
         "x_m": float(x * pixel_m),
@@ -403,6 +424,52 @@ def tilt_focus(
     }
 
 
+def largest_bright_area(a: np.ndarray) -> np.ndarray:
+    labels, count = ndimage.label(a > 0.35 * np.percentile(a, 99.5))
+    if not count:
+        raise ValueError("there is no disc in the image")
+    areas = ndimage.sum(labels > 0, labels, range(1, count + 1))
+    return ndimage.binary_fill_holes(labels == int(np.argmax(areas)) + 1)
+
+
+def edge_points(
+    a: np.ndarray, row: float, column: float, radius: float
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Where the edge of a disc is along 720 rays from its middle: x, y, and which of them are near the usual radius.
+
+    The edge is where the brightness falls to halfway between the inside and the outside of the disc."""
+    angles = np.linspace(0, 2 * np.pi, 720, endpoint=False)
+    reach = np.arange(0.75 * radius, 1.25 * radius, 0.25)
+    if len(reach) < 12:
+        raise ValueError("the disc is too small to measure")
+    along = [row + np.outer(np.sin(angles), reach), column + np.outer(np.cos(angles), reach)]
+    rays = ndimage.map_coordinates(a, along, order=1)
+    inside = np.median(rays[:, : int(0.4 * len(reach))], 1)
+    outside = np.median(rays[:, -int(0.3 * len(reach)) :], 1)
+    half = (inside + outside) / 2
+    outer = np.clip(np.argmax(rays < half[:, None], axis=1), 1, None)
+    high, low = rays[np.arange(720), outer - 1], rays[np.arange(720), outer]
+    edge = reach[outer - 1] + 0.25 * (high - half) / np.maximum(high - low, 1e-9)
+    good = np.abs(edge - np.median(edge)) < 0.15 * radius
+    return column + edge * np.cos(angles), row + edge * np.sin(angles), good
+
+
+def fit_circle(x: np.ndarray, y: np.ndarray, good: np.ndarray) -> tuple[float, float, float, float]:
+    """The circle through the good points by least squares, three times, each time without the points far from it.
+
+    Returns the centre x and y, the radius, and how far the points are from the circle."""
+    for _ in range(3):
+        if good.sum() < 180:
+            raise ValueError("the edge of the disc is not a circle")
+        terms = np.column_stack([x[good], y[good], np.ones(good.sum())])
+        fit = np.linalg.lstsq(terms, x[good] ** 2 + y[good] ** 2, rcond=None)[0]
+        centre_x, centre_y = fit[0] / 2, fit[1] / 2
+        radius = math.sqrt(fit[2] + centre_x**2 + centre_y**2)
+        off = np.hypot(x - centre_x, y - centre_y) - radius
+        good = np.abs(off) < 3 * max(float(off[good].std()), 0.05)
+    return centre_x, centre_y, radius, float(off[good].std())
+
+
 @step(
     "disc_edge",
     "Centre of an evenly lit round disc to a small part of a pixel, from a circle through its edge.",
@@ -416,53 +483,19 @@ def tilt_focus(
 )
 def disc_edge(image: np.ndarray, pixel: float) -> Outputs:
     a = ndimage.gaussian_filter(pixels(image), 1)
-    labels, count = ndimage.label(a > 0.35 * np.percentile(a, 99.5))
-    if not count:
-        raise ValueError("there is no disc in the image")
-    disc = ndimage.binary_fill_holes(
-        labels == int(np.argmax(ndimage.sum(labels > 0, labels, range(1, count + 1)))) + 1
-    )
+    disc = largest_bright_area(a)
     rows, columns = np.nonzero(disc)
-    if (
-        rows.min() == 0
-        or columns.min() == 0
-        or rows.max() == a.shape[0] - 1
-        or columns.max() == a.shape[1] - 1
-    ):
+    last_row, last_column = a.shape[0] - 1, a.shape[1] - 1
+    if rows.min() == 0 or columns.min() == 0 or rows.max() == last_row or columns.max() == last_column:
         raise ValueError("the disc is cut off by the edge of the image; use a smaller camera length")
-    row, column, radius = rows.mean(), columns.mean(), math.sqrt(disc.sum() / math.pi)
-    angles, reach = (
-        np.linspace(0, 2 * np.pi, 720, endpoint=False),
-        np.arange(0.75 * radius, 1.25 * radius, 0.25),
-    )
-    if len(reach) < 12:
-        raise ValueError("the disc is too small to measure")
-    rays = ndimage.map_coordinates(
-        a, [row + np.outer(np.sin(angles), reach), column + np.outer(np.cos(angles), reach)], order=1
-    )
-    half = (
-        np.median(rays[:, : int(0.4 * len(reach))], 1) + np.median(rays[:, -int(0.3 * len(reach)) :], 1)
-    ) / 2
-    outer = np.clip(np.argmax(rays < half[:, None], axis=1), 1, None)
-    high, low = rays[np.arange(720), outer - 1], rays[np.arange(720), outer]
-    edge = reach[outer - 1] + 0.25 * (high - half) / np.maximum(high - low, 1e-9)
-    x, y = column + edge * np.cos(angles), row + edge * np.sin(angles)
-    good = np.abs(edge - np.median(edge)) < 0.15 * radius
-    for _ in range(3):
-        if good.sum() < 180:
-            raise ValueError("the edge of the disc is not a circle")
-        fit = np.linalg.lstsq(
-            np.column_stack([x[good], y[good], np.ones(good.sum())]), x[good] ** 2 + y[good] ** 2, rcond=None
-        )[0]
-        column, row = fit[0] / 2, fit[1] / 2
-        radius = math.sqrt(fit[2] + column**2 + row**2)
-        off = np.hypot(x - column, y - row) - radius
-        good = np.abs(off) < 3 * max(float(off[good].std()), 0.05)
+    radius = math.sqrt(disc.sum() / math.pi)
+    x, y, good = edge_points(a, rows.mean(), columns.mean(), radius)
+    column, row, radius, roughness = fit_circle(x, y, good)
     return {
-        "x": float((column - (a.shape[1] - 1) / 2) * pixel),
-        "y": float(((a.shape[0] - 1) / 2 - row) * pixel),
+        "x": float((column - last_column / 2) * pixel),
+        "y": float((last_row / 2 - row) * pixel),
         "radius": float(radius * pixel),
-        "roughness_px": float(off[good].std()),
+        "roughness_px": roughness,
     }
 
 
@@ -666,6 +699,33 @@ def split_touching(body: np.ndarray, level: np.ndarray, cut: float) -> Iterator[
         yield spot
 
 
+def above_background(a: np.ndarray, smallest: float, largest: float) -> tuple[np.ndarray, float]:
+    """How far each pixel is above the film round it, and the noise of the film. smallest and largest are in pixels."""
+    smooth = ndimage.gaussian_filter(a, float(np.clip(0.12 * smallest, 0.6, 1.0)))
+    calm = ndimage.gaussian_filter(a, 2.0)
+    wider_than_particles = int(np.clip(round(1.6 * largest), 5, max(5, min(a.shape) // 3)))
+    ground = ndimage.grey_opening(calm, size=wider_than_particles)
+    over = smooth - ndimage.maximum_filter(ground, 7)
+    film = calm > 0.5 * float(np.median(calm))
+    middle = float(np.median(over[film]))
+    noise = max(1.4826 * float(np.median(np.abs(over[film] - middle))), 1e-12)
+    return over - middle, noise
+
+
+def spot_size(points: np.ndarray, area: float, least_aspect: float) -> tuple[float, float, float]:
+    """The size of a particle from its pixels, its width, and its length over its width. All lengths are in pixels.
+
+    The size is the diameter of the ball with the volume of the particle. A long particle counts as a rod. The factors
+    for a compact one depend on whether it looks like a cube or a ball, or is too small to tell."""
+    spread_out = np.linalg.eigvalsh(np.cov(points.T, bias=True) + np.eye(2) / 12)
+    aspect = math.sqrt(spread_out[1] / spread_out[0])
+    width = math.sqrt(area / aspect)
+    if aspect > 1.5:
+        return (1.5 * width**3 * max(aspect, least_aspect)) ** (1 / 3), width, aspect
+    factor = 1.18 if width < 8 else 1.24 if squareness(points) > 0.3 else 1.128
+    return math.sqrt(area) * factor, width, aspect
+
+
 @step(
     "size_particles",
     "Find particles on an uneven film with holes and give each the diameter of a sphere of the same volume. Touching particles are separated.",
@@ -705,22 +765,12 @@ def size_particles(
     least_aspect: float,
 ) -> Outputs:
     a = pixels(image) * (-1 if Tone(tone) is Tone.DARK else 1)
-    a = a - a.min()
-    smooth = ndimage.gaussian_filter(a, float(np.clip(0.12 * smallest_m / pixel_m, 0.6, 1.0)))
-    calm = ndimage.gaussian_filter(a, 2.0)
-    ground = ndimage.grey_opening(
-        calm, size=int(np.clip(round(1.6 * largest_m / pixel_m), 5, max(5, min(a.shape) // 3)))
-    )
-    over = smooth - ndimage.maximum_filter(ground, 7)
-    film = calm > 0.5 * float(np.median(calm))
-    middle = float(np.median(over[film]))
-    noise = max(1.4826 * float(np.median(np.abs(over[film] - middle))), 1e-12)
-    over -= middle
+    over, noise = above_background(a - a.min(), smallest_m / pixel_m, largest_m / pixel_m)
     labels = measure.label(over > strength * noise, connectivity=1)
     found = []
-    for n, place in enumerate(ndimage.find_objects(labels), 1):
-        place = tuple(slice(max(side.start - 1, 0), side.stop + 1) for side in place)
-        mine, level = labels[place] == n, over[place]
+    for n, box in enumerate(ndimage.find_objects(labels), 1):
+        box = tuple(slice(max(side.start - 1, 0), side.stop + 1) for side in box)
+        mine, level = labels[box] == n, over[box]
         if mine.sum() < 3:
             continue
         top = float(np.percentile(level[mine], 90))
@@ -728,16 +778,8 @@ def size_particles(
             if spot.area < 3:
                 continue
             points = spot.coords.astype(float)
-            spread_out = np.linalg.eigvalsh(np.cov(points.T, bias=True) + np.eye(2) / 12)
-            aspect = math.sqrt(spread_out[1] / spread_out[0])
-            width = math.sqrt(spot.area / aspect)
-            if aspect > 1.5:
-                size = (1.5 * width**3 * max(aspect, least_aspect)) ** (1 / 3)
-            else:
-                size = math.sqrt(spot.area) * (
-                    1.18 if width < 8 else 1.24 if squareness(points) > 0.3 else 1.128
-                )
-            row, column = points.mean(0) + [place[0].start, place[1].start]
+            size, width, aspect = spot_size(points, spot.area, least_aspect)
+            row, column = points.mean(0) + [box[0].start, box[1].start]
             found.append(
                 {
                     "x_m": float((column - (a.shape[1] - 1) / 2) * pixel_m),
@@ -759,6 +801,9 @@ def size_particles(
 def best_match(
     a: np.ndarray, b: np.ndarray, expected: tuple[float, float], reach: float, least: float
 ) -> tuple[int, int] | None:
+    """The shift, in whole pixels down and right, at which the shared parts of a and b correlate best.
+
+    Only shifts within reach of the expected one count, and those that share at least the part least of a tile."""
     size = [2 * n for n in a.shape]
     one = np.fft.rfft2(np.ones(a.shape), size)
     fa, fb = np.fft.rfft2(a, size), np.fft.rfft2(b, size)
@@ -778,6 +823,45 @@ def best_match(
     score = np.where(near & (count >= least * a.size), alike * np.sqrt(count), -np.inf)
     row, column = np.unravel_index(int(np.argmax(score)), score.shape)
     return (int(down[row]), int(right[column])) if np.isfinite(score[row, column]) else None
+
+
+def coarseness(a: np.ndarray) -> int:
+    """How many pixels become one for a first, quick match of tiles."""
+    return max(1, round(max(a.shape) / 256))
+
+
+def shrink(a: np.ndarray, coarse: int) -> np.ndarray:
+    """The tile with fewer pixels and an even background."""
+    a = ndimage.uniform_filter(a, coarse)[coarse // 2 :: coarse, coarse // 2 :: coarse]
+    return a - ndimage.gaussian_filter(a, 12)
+
+
+def match_tile(
+    a: np.ndarray, b: np.ndarray, expected: tuple[float, float], reach: float
+) -> tuple[float, float, float, int] | None:
+    """How far tile b lies down and to the right of tile a, how well their shared part agrees, and its size in pixels.
+
+    A coarse match comes first, then a fine one of the shared part. None means that they do not match."""
+    if a.shape != b.shape:
+        raise ValueError("every tile needs the same size")
+    coarse, (height, width) = coarseness(b), b.shape
+    small = shrink(b, coarse)
+    down, right = expected
+    match = best_match(
+        shrink(a, coarse), small, (down / coarse, right / coarse), reach * max(small.shape), 0.05
+    )
+    if match is None:
+        return None
+    down, right = match[0] * coarse, match[1] * coarse
+    part_a = a[max(down, 0) : height + min(down, 0), max(right, 0) : width + min(right, 0)]
+    part_b = b[max(-down, 0) : height + min(-down, 0), max(-right, 0) : width + min(-right, 0)]
+    if min(part_a.shape) >= 32:
+        fine = image_shift(part_b, part_a, 1.0)
+        if abs(fine["x_px"]) < 3 * coarse and abs(fine["y_px"]) < 3 * coarse:
+            down, right = down - fine["y_px"], right + fine["x_px"]
+    alike = np.corrcoef(shrink(part_a, coarse).ravel(), shrink(part_b, coarse).ravel())[0, 1]
+    agree = float(np.nan_to_num(alike))
+    return (down, right, agree, part_a.size) if agree > 0.3 else None
 
 
 @step(
@@ -829,44 +913,27 @@ def place_tile(
     if not places:
         return {"x_m": float(x_m), "y_m": float(y_m), "quality": 1.0}
     height, width = b.shape
-    coarse = max(1, round(max(b.shape) / 256))
-
-    def small(v: np.ndarray) -> np.ndarray:
-        v = ndimage.uniform_filter(v, coarse)[coarse // 2 :: coarse, coarse // 2 :: coarse]
-        return v - ndimage.gaussian_filter(v, 12)
-
-    near = []
+    near = []  # the tiles that may share something with this one: how much, which, and its expected offset
     for i, place in enumerate(places):
         x, y = np.linalg.solve(turn, guess - [place["x_m"], place["y_m"]]) / pixel_m
         shared = max(0.0, 1 - abs(x) / width) * max(0.0, 1 - abs(y) / height)
         if place["quality"] > 0 and abs(x) < 1.1 * width and abs(y) < 1.1 * height:
             near.append((shared, i, -y, x))
-    new, spots, weights, agreement = small(b), [], [], []
+    spots, weights, agreement = [], [], []
     for _, i, down, right in sorted(near, reverse=True)[:3]:
-        a = pixels(before[i]["image"])
-        if a.shape != b.shape:
-            raise ValueError("every tile needs the same size")
-        match = best_match(small(a), new, (down / coarse, right / coarse), reach * max(new.shape), 0.05)
-        if match is None:
+        found = match_tile(pixels(before[i]["image"]), b, (down, right), reach)
+        if found is None:
             continue
-        down, right = match[0] * coarse, match[1] * coarse
-        part_a = a[max(down, 0) : height + min(down, 0), max(right, 0) : width + min(right, 0)]
-        part_b = b[max(-down, 0) : height + min(-down, 0), max(-right, 0) : width + min(-right, 0)]
-        if min(part_a.shape) >= 32:
-            fine = image_shift(part_b, part_a, pixel_m)
-            if abs(fine["x_px"]) < 3 * coarse and abs(fine["y_px"]) < 3 * coarse:
-                down, right = down - fine["y_px"], right + fine["x_px"]
-        agree = float(np.nan_to_num(np.corrcoef(small(part_a).ravel(), small(part_b).ravel())[0, 1]))
-        if agree > 0.3:
-            spots.append(
-                np.array([places[i]["x_m"], places[i]["y_m"]]) + turn @ [right * pixel_m, -down * pixel_m]
-            )
-            weights.append(agree * part_a.size)
-            agreement.append(agree)
+        down, right, agree, shared_pixels = found
+        offset = turn @ [right * pixel_m, -down * pixel_m]
+        spots.append(np.array([places[i]["x_m"], places[i]["y_m"]]) + offset)
+        weights.append(agree * shared_pixels)
+        agreement.append(agree)
     if not spots:
         return {"x_m": float(x_m), "y_m": float(y_m), "quality": 0.0}
     middle = spots[int(np.argmax(weights))]
-    agreeing = [i for i, spot in enumerate(spots) if math.dist(spot, middle) < 4 * coarse * pixel_m]
+    close = 4 * coarseness(b) * pixel_m
+    agreeing = [i for i, spot in enumerate(spots) if math.dist(spot, middle) < close]
     x, y = np.average([spots[i] for i in agreeing], axis=0, weights=[weights[i] for i in agreeing])
     return {"x_m": float(x), "y_m": float(y), "quality": max(agreement[i] for i in agreeing)}
 

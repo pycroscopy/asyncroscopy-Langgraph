@@ -1,12 +1,14 @@
+"""The command line: python -m workflow_server. Each command is a function that takes a Desk and returns the exit code."""
+
 import argparse
 import json
 import os
 import signal
 import sys
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from pathlib import Path
 from types import FrameType
-from typing import Any, Sequence
+from typing import Any, Callable, Sequence
 
 from . import authoring, run_receipts, server
 from .agents import Model
@@ -14,6 +16,7 @@ from .challenge import Task
 from .export import export, mode_folder, score
 from .graph import run
 from .library import Author, Drafts, Library
+from .node_cards import FoundKind, say, tests
 from .proving import ChallengeJudge, prove, ship
 from .scope import Backend, plain
 from .search import Finder
@@ -54,7 +57,60 @@ def chosen(args: argparse.Namespace) -> Settings:
     return settings
 
 
-def run_workflow(library: Library, args: argparse.Namespace, settings: Settings) -> int:
+@dataclass(frozen=True)
+class Desk:
+    """What every command gets."""
+
+    args: argparse.Namespace
+    settings: Settings
+    library: Library
+    drafts: Drafts  # the proven workflows and those in the repository, to run, export and prove
+
+
+def list_workflows(desk: Desk) -> int:
+    for row in desk.library.all():
+        print(f"{row['name']}  {row['spec']['description']}  [{tests(desk.library, row['name'])}]")
+    return 0
+
+
+def find_nodes(desk: Desk) -> int:
+    finder = Finder(desk.library, desk.settings.search)
+    return show_reply(authoring.find(desk.library, finder, " ".join(desk.args.query), desk.args.kind))
+
+
+def view_workflow(desk: Desk) -> int:
+    return show_reply(authoring.view(desk.library, desk.args.name, desk.args.part))
+
+
+def show_reply(reply: authoring.Reply) -> int:
+    show(reply)
+    return 0 if reply["ok"] else 1
+
+
+def serve_agents(desk: Desk) -> int:
+    port = desk.args.port or desk.settings.http_port
+    server.serve(Drafts.beside(desk.library), replace(desk.settings, http_port=port))
+    return 0
+
+
+def export_skills(desk: Desk) -> int:
+    tasks = [Task(task) for task in desk.args.task or Task]
+    for report in export(desk.args.dir, tasks, desk.drafts):
+        file = Path(desk.args.dir) / mode_folder(report.task) / f"{report.task}.py"
+        print(
+            f"{file}  workflow {report.workflow} {report.workflow_hash[:12]}  file {report.export_hash[:12]}"
+        )
+    return 0
+
+
+def verify_receipt(desk: Desk) -> int:
+    problems = run_receipts.verify(desk.args.dir)
+    print("\n".join(problems) or f"{desk.args.dir} checks out")
+    return 1 if problems else 0
+
+
+def run_workflow(desk: Desk) -> int:
+    args, settings, library = desk.args, desk.settings, desk.drafts
     workflow = library.workflow(args.name)
     given = workflow.check().check_inputs(key_values(args.input))
     scope = Connected(settings, library)
@@ -95,7 +151,8 @@ def run_workflow(library: Library, args: argparse.Namespace, settings: Settings)
     return 0 if record["status"] == RunStatus.DONE else 1
 
 
-def write_receipt(library: Library, args: argparse.Namespace) -> int:
+def write_receipt(desk: Desk) -> int:
+    args, library = desk.args, desk.drafts
     if not args.challenges:
         print(
             "receipt needs --challenges or MLM3_CHALLENGES: the folder of the MLM3_Challenges repository",
@@ -124,7 +181,8 @@ def write_receipt(library: Library, args: argparse.Namespace) -> int:
     return 1 if problems else 0
 
 
-def prove_workflow(workbench: Drafts, args: argparse.Namespace) -> int:
+def prove_workflow(desk: Desk) -> int:
+    args, drafts = desk.args, desk.drafts
     if not args.challenges:
         print(
             "prove needs --challenges or MLM3_CHALLENGES: the folder of the MLM3_Challenges repository",
@@ -137,13 +195,11 @@ def prove_workflow(workbench: Drafts, args: argparse.Namespace) -> int:
         guide = file.with_suffix(".md")
         spec = json.loads(file.read_text(encoding="utf-8"))
         name = spec["name"]
-        if workbench.latest(name):
-            workbench.delete(
-                name
-            )  # the file replaces it in these drafts; the library keeps its own until a proof admits the file
-        workbench.create(spec, guide.read_text(encoding="utf-8") if guide.exists() else "", Author.PERSON)
+        if drafts.latest(name):
+            drafts.delete(name)  # only from these drafts; the library keeps its own until the file is proven
+        drafts.create(spec, guide.read_text(encoding="utf-8") if guide.exists() else "", Author.PERSON)
     outcome = prove(
-        Task(args.task), workbench, name, ChallengeJudge(Path(args.challenges), args.port, tuple(args.seeds))
+        Task(args.task), drafts, name, ChallengeJudge(Path(args.challenges), args.port, tuple(args.seeds))
     )
     print(f"{name}: {outcome.verdict.summary()}")
     for error in outcome.verdict.errors():
@@ -159,63 +215,94 @@ def prove_workflow(workbench: Drafts, args: argparse.Namespace) -> int:
     if args.ship and outcome.verdict.proven and not outcome.refused:
         print(
             "proof written to proofs.json"
-            if ship(Task(args.task), workbench, name, outcome)
+            if ship(Task(args.task), drafts, name, outcome)
             else "not shipped: it differs from the workflows in the repository"
         )
     return 0 if outcome.verdict.proven and not outcome.refused else 1
 
 
-def parse(argv: Sequence[str] | None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
-        prog="workflow_server", description="Microscope workflows that run without a language model."
-    )
-    parser.add_argument(
-        "--config", help="YAML file that names the servers, the agent model and the library file"
-    )
-    parser.add_argument(
-        "--db", help="library file; the default is WORKFLOW_SERVER_DB or ~/.workflow_server/workflows.db"
-    )
+def add_commands(parser: argparse.ArgumentParser) -> None:
+    """The commands and their options. do names the function in this file that runs a command."""
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("list", help="list the proven workflows and agents in the library")
-    finding = commands.add_parser(
-        "find",
-        help="search workflows, agents, roles, steps and the tools of servers that were connected before",
+
+    def command(name: str, do: Callable[[Desk], int], help: str, **more: Any) -> argparse.ArgumentParser:
+        made = commands.add_parser(name, help=help, **more)
+        made.set_defaults(do=do)
+        return made
+
+    command("list", list_workflows, "list the proven workflows and agents in the library")
+
+    find = command(
+        "find", find_nodes, "search workflows, agents, roles, steps and the tools of servers connected before"
     )
-    finding.add_argument("query", nargs="*")
-    finding.add_argument("--kind", default="", choices=["", *authoring.FoundKind])
-    viewing = commands.add_parser("view", help="show one workflow")
-    viewing.add_argument("name")
-    viewing.add_argument(
+    find.add_argument("query", nargs="*")
+    find.add_argument("--kind", default="", choices=["", *FoundKind])
+
+    view = command("view", view_workflow, "show one workflow")
+    view.add_argument("name")
+    view.add_argument(
         "--part", default="", help="guide, spec, mermaid, lessons, runs, versions or a node name"
     )
-    running = commands.add_parser(
-        "run", help="run one workflow, proven or shipped; the exit code is 0 only when it finishes"
+
+    run = command(
+        "run", run_workflow, "run one workflow, proven or shipped; the exit code is 0 only when it finishes"
     )
-    running.add_argument("name")
-    running.add_argument(
+    run.add_argument("name")
+    run.add_argument(
         "--input", action="append", default=[], metavar="KEY=VALUE", help="one input, with the value in JSON"
     )
-    running.add_argument("--json", action="store_true", help="print the whole record")
-    proving = commands.add_parser(
+    run.add_argument("--json", action="store_true", help="print the whole record")
+
+    serve = command("serve", serve_agents, "start the MCP server for agents", description=server.policy)
+    serve.add_argument("--port", type=port_number, default=0)
+    add_server_options(run, serve)
+
+    prove = command(
         "prove",
-        help="score a workflow on a task with the organisers' scorer; a clean pass on every seed admits it to the library",
+        prove_workflow,
+        "score a workflow on a task with the organisers' scorer; "
+        "a clean pass on every seed admits it to the library",
     )
-    proving.add_argument("task", choices=list(Task))
-    proving.add_argument(
-        "--workflow", default="", help="a workflow that is proven or shipped; the default is the task's own"
+    prove.add_argument("task", choices=list(Task))
+    prove.add_argument(
+        "--workflow", default="", help="one that is proven or shipped; the default is the task's own"
     )
-    proving.add_argument(
-        "--file",
-        default="",
-        help="a workflow in a JSON file, with the guide from a .md file of the same name",
+    prove.add_argument(
+        "--file", default="", help="a JSON file, with the guide from a .md file of the same name"
     )
-    proving.add_argument(
-        "--ship",
-        action="store_true",
-        help="write the proof into proofs.json, for a shipped workflow that passed",
+    prove.add_argument(
+        "--ship", action="store_true", help="for a shipped workflow, write the proof into proofs.json"
     )
-    serving = commands.add_parser("serve", help="start the MCP server for agents", description=server.policy)
-    for command in (running, serving):
+
+    export = command("export", export_skills, "write standalone skill files for challenge 3.13, one per task")
+    export.add_argument("dir", nargs="?", default="skills")
+    export.add_argument(
+        "--task",
+        action="append",
+        choices=list(Task),
+        help=f"only these tasks; the default is all {len(Task)}",
+    )
+
+    receipt = command(
+        "receipt",
+        write_receipt,
+        "score one task's exported skill with the organisers' scorer and write a checked receipt",
+    )
+    receipt.add_argument("task", choices=list(Task))
+    receipt.add_argument("dir", help="new folder for the receipt")
+    receipt.add_argument("--workflow", default="", help="the one to export; the default is the task's own")
+    add_scorer_options(prove, receipt)
+
+    verify = command(
+        "verify-receipt",
+        verify_receipt,
+        "check a receipt against its own files; the exit code is 0 only when it checks out",
+    )
+    verify.add_argument("dir")
+
+
+def add_server_options(*commands: argparse.ArgumentParser) -> None:
+    for command in commands:
         command.add_argument(
             "--backend",
             choices=list(Backend),
@@ -224,27 +311,10 @@ def parse(argv: Sequence[str] | None) -> argparse.Namespace:
         )
         command.add_argument("--address", default="", help="HOST:PORT for direct, a URL for mcp")
         command.add_argument("--model", default="", help="the model for agent nodes")
-    serving.add_argument("--port", type=port_number, default=0)
-    exporting = commands.add_parser(
-        "export", help="write standalone skill files for challenge 3.13, one per task"
-    )
-    exporting.add_argument("dir", nargs="?", default="skills")
-    exporting.add_argument(
-        "--task",
-        action="append",
-        choices=list(Task),
-        help=f"only these tasks; the default is all {len(Task)}",
-    )
-    receipting = commands.add_parser(
-        "receipt",
-        help="score one task's exported skill with the organisers' scorer and write a checked receipt",
-    )
-    receipting.add_argument("task", choices=list(Task))
-    receipting.add_argument("dir", help="new folder for the receipt")
-    receipting.add_argument(
-        "--workflow", default="", help="the workflow to export; the default is the task's own"
-    )
-    for command in (receipting, proving):
+
+
+def add_scorer_options(*commands: argparse.ArgumentParser) -> None:
+    for command in commands:
         command.add_argument(
             "--challenges",
             default=os.environ.get("MLM3_CHALLENGES", ""),
@@ -260,11 +330,19 @@ def parse(argv: Sequence[str] | None) -> argparse.Namespace:
         command.add_argument(
             "--port", type=port_number, default=7524, help="the port of the TEM twin the scorer uses"
         )
-    verifying = commands.add_parser(
-        "verify-receipt",
-        help="check a receipt against its own files; the exit code is 0 only when it checks out",
+
+
+def parse(argv: Sequence[str] | None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        prog="workflow_server", description="Microscope workflows that run without a language model."
     )
-    verifying.add_argument("dir")
+    parser.add_argument(
+        "--config", help="YAML file that names the servers, the agent model and the library file"
+    )
+    parser.add_argument(
+        "--db", help="library file; the default is WORKFLOW_SERVER_DB or ~/.workflow_server/workflows.db"
+    )
+    add_commands(parser)
     args = parser.parse_args(argv)
     if bool(getattr(args, "backend", "")) != bool(getattr(args, "address", "")):
         parser.error("--backend and --address go together")
@@ -274,46 +352,15 @@ def parse(argv: Sequence[str] | None) -> argparse.Namespace:
 
 
 def act(args: argparse.Namespace) -> int:
-    if args.command == "verify-receipt":
-        problems = run_receipts.verify(args.dir)
-        print("\n".join(problems) or f"{args.dir} checks out")
-        return 1 if problems else 0
+    """Run a command, and return its exit code."""
     settings = chosen(args)
     library = Library(args.db or settings.database or None)
-    workbench = Drafts(
-        library, shipped=True
-    )  # the proven workflows and those in the repository, to run, export and prove
+    drafts = Drafts(library, shipped=True)
     try:
-        if args.command == "run":
-            return run_workflow(workbench, args, settings)
-        if args.command == "prove":
-            return prove_workflow(workbench, args)
-        if args.command == "export":
-            for report in export(args.dir, [Task(task) for task in args.task or Task], workbench):
-                print(
-                    f"{Path(args.dir) / mode_folder(report.task) / report.task}.py  workflow {report.workflow} {report.workflow_hash[:12]}  file {report.export_hash[:12]}"
-                )
-            return 0
-        if args.command == "receipt":
-            return write_receipt(workbench, args)
-        if args.command == "serve":
-            server.serve(Drafts.beside(library), replace(settings, http_port=args.port or settings.http_port))
-            return 0
-        if args.command == "list":
-            for row in library.all():
-                print(
-                    f"{row['name']}  {row['spec']['description']}  [{authoring.tests(library, row['name'])}]"
-                )
-            return 0
-        if args.command == "find":
-            reply = authoring.find(library, Finder(library, settings.search), " ".join(args.query), args.kind)
-        else:
-            reply = authoring.view(library, args.name, args.part)
+        return args.do(Desk(args, settings, library, drafts))
     finally:
-        workbench.close()
+        drafts.close()
         library.close()
-    show(reply)
-    return 0 if reply["ok"] else 1
 
 
 def port_number(text: str) -> int:
@@ -324,11 +371,10 @@ def port_number(text: str) -> int:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-
     try:
         return act(parse(argv))
     except (KeyError, OSError, RuntimeError, ValueError) as problem:
-        print(authoring.say(problem) if isinstance(problem, KeyError) else problem, file=sys.stderr)
+        print(say(problem) if isinstance(problem, KeyError) else problem, file=sys.stderr)
         return 1
 
 

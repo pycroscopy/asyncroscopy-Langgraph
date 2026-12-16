@@ -1,3 +1,5 @@
+"""The model behind an agent node: how it is asked, what tools it gets, and the loop until it answers."""
+
 import base64
 import io
 import json
@@ -5,6 +7,7 @@ import os
 import re
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 from typing import TYPE_CHECKING, Any, Callable
 
 import httpx2
@@ -26,15 +29,20 @@ rules = (
     "You do one task inside a running microscope workflow. Follow the skill below. Use only the tools you are given, and use them for every fact. "
     "Never invent a value. When the task is done, call the tool answer with the result. If you cannot do the task, call the tool give_up with the reason."
 )
-widest = 896
-longest_reply = 8000
+call_a_tool = "Call a tool. Call answer when the task is done, or give_up when it cannot be done."
+widest = 896  # pixels of a picture for the model
+longest_reply = 8000  # characters of a tool reply for the model
 Message = dict[str, Any]
 Call = dict[str, Any]
 Offer = tuple[str, Rules, Callable[[Names], Names]]
 
 
 class GaveUp(ScopeError):
-    pass
+    """The agent called give_up."""
+
+
+class NotJson(ValueError):
+    """The model wrote a tool call whose arguments cannot be read."""
 
 
 def arguments(call: Call) -> dict[str, Any]:
@@ -42,10 +50,11 @@ def arguments(call: Call) -> dict[str, Any]:
     try:
         return json.loads(args or "{}") if isinstance(args, str) else args or {}
     except json.JSONDecodeError as problem:
-        raise ValueError(f"the arguments are not JSON: {problem}") from None
+        raise NotJson(f"the arguments are not JSON: {problem}") from None
 
 
 def picture(image: np.ndarray) -> str:
+    """The image as a PNG in base64, stretched to its contrast and made small enough for a model."""
     image = np.asarray(image, dtype=float)
     low, high = np.nanpercentile(image, [0.5, 99.5])
     shown = np.clip((np.nan_to_num(image, nan=low) - low) / ((high - low) or 1.0), 0, 1)
@@ -62,6 +71,7 @@ def picture(image: np.ndarray) -> str:
 
 
 def schema(rule: Rule) -> dict[str, Any]:
+    """A rule as JSON Schema."""
     kind = rule.get("type")
     made = (
         {"type": {ValueType.LIST: "array"}.get(kind, kind)}
@@ -78,6 +88,7 @@ def schema(rule: Rule) -> dict[str, Any]:
 
 
 def function(name: str, doc: str, takes: Rules) -> dict[str, Any]:
+    """A tool as the chat APIs want it."""
     needed = [key for key, rule in takes.items() if "default" not in rule]
     return {
         "type": "function",
@@ -94,6 +105,8 @@ def function(name: str, doc: str, takes: Rules) -> dict[str, Any]:
 
 
 class Model:
+    """A language model on an Ollama server, or on a server with an OpenAI-compatible /v1 API."""
+
     def __init__(self, settings: AgentSettings) -> None:
         self.settings, self.secret = (
             settings,
@@ -198,47 +211,45 @@ class Model:
 
 
 def offers(job: "Job", agent: "Agent") -> dict[str, Offer]:
-    offered = {}
+    """The tools of an agent, by the name the model sees: its description, its inputs, and what runs it."""
+    offered: dict[str, Offer] = {}
     for name in agent.tools:
         safe = re.sub(r"[^a-zA-Z0-9_]", "_", name)
         if name in roles:
-            role = roles[name]
-            if role.can_act:
-                offered[f"set_{safe}" if role.can_read else safe] = (
-                    role.doc,
-                    role.sets,
-                    lambda args, name=name: job.scope.act(name, **args),
-                )
-            if role.can_read and name not in job.scope.unreadable:
-                offered[f"read_{safe}"] = (
-                    f"Read: {role.doc}",
-                    {},
-                    lambda args, name=name: job.scope.read(name),
-                )
+            offered.update(role_offers(job, name, safe))
         elif "." in name:
             card = agent.book.tool(name)
-            offered[safe] = (
-                card["description"][:1000],
-                tool_inputs(card),
-                lambda args, name=name: job.scope.use(name, args, job.left()),
-            )
+            work = partial(use_tool, job, name)
+            offered[safe] = (card["description"][:1000], tool_inputs(card), work)
         else:
             child = agent.child(name)
-            offered[safe] = (
-                child.spec["description"],
-                child.inputs,
-                lambda args, child=child, name=name: job.inside(name, child, args),
-            )
+            offered[safe] = (child.spec["description"], child.inputs, partial(job.inside, name, child))
     return offered
 
 
+def role_offers(job: "Job", name: str, safe: str) -> dict[str, Offer]:
+    role, offered = roles[name], {}
+    if role.can_act:
+        seen = f"set_{safe}" if role.can_read else safe
+        offered[seen] = (role.doc, role.sets, lambda args: job.scope.act(name, **args))
+    if role.can_read and name not in job.scope.unreadable:
+        offered[f"read_{safe}"] = (f"Read: {role.doc}", {}, lambda args: job.scope.read(name))
+    return offered
+
+
+def use_tool(job: "Job", name: str, args: Names) -> Names:
+    return job.scope.use(name, args, job.left())
+
+
 def images_in(value: Any) -> list[np.ndarray]:
+    """The images among the values of a result, also those in a list."""
     found = value.values() if isinstance(value, dict) else []
     parts = [item for one in found for item in (one if isinstance(one, list) else [one])]
     return [item for item in parts if getattr(item, "ndim", 0) in (2, 3) and min(item.shape[:2]) > 1]
 
 
-def attempt(job: "Job", agent: "Agent", offered: dict[str, Offer], call: Call, turn: int) -> Names:
+def attempt(job: "Job", offered: dict[str, Offer], call: Call, turn: int) -> Names:
+    """Run one tool call of the model, as an entry in the trace of the run."""
     args = arguments(call)
     if call["name"] == "give_up":
         raise GaveUp(str(args.get("reason") or "no reason given"))
@@ -255,28 +266,13 @@ def attempt(job: "Job", agent: "Agent", offered: dict[str, Offer], call: Call, t
 
 
 def converse(job: "Job", agent: "Agent", inputs: Names) -> Names:
-
-    offered = offers(job, agent)
-    functions = [function(name, doc, takes) for name, (doc, takes, _) in offered.items()]
-    functions.append(function("answer", "Give the result and end the task.", agent.answer))
-    functions.append(
-        function(
-            "give_up",
-            "End the task without a result.",
-            {"reason": {"type": ValueType.STRING, "doc": "what stopped you"}},
-        )
-    )
+    """Give the agent its task, and let the model call tools until it answers, gives up or runs out of turns."""
     name = job.model.name(agent)
     if not name:
         raise ScopeError(f"the agent {agent.name} has no model; give agent.model in the config")
-    messages = [
-        {"role": "system", "content": f"{rules}\n\n# Skill: {agent.name}\n\n{agent.spec['skill']}"},
-        {
-            "role": "user",
-            "content": f"{agent.spec['description']}\n\nInputs: {json.dumps(plain(inputs), ensure_ascii=False)}",
-            "images": [picture(image) for image in images_in(inputs)],
-        },
-    ]
+    offered = offers(job, agent)
+    functions = agent_functions(agent, offered)
+    messages = first_messages(agent, inputs)
     turns = agent.spec.get("max_turns") or job.model.settings.max_turns
     outcome = {"agent": agent.name, "status": "failed"}
     try:
@@ -284,44 +280,71 @@ def converse(job: "Job", agent: "Agent", inputs: Names) -> Names:
             text, calls = job.model.ask(name, messages, functions, job)
             messages.append({"role": "assistant", "content": text, "calls": calls})
             if not calls:
-                messages.append(
-                    {
-                        "role": "user",
-                        "content": "Call a tool. Call answer when the task is done, or give_up when it cannot be done.",
-                    }
-                )
-            pictures = []
-            for call in calls:
-                job.left()
-                try:
-                    if call["name"] == "answer":
-                        answer = check_args("answer", arguments(call), agent.answer)
-                        outcome.update(status="answered", answer=plain(answer))
-                        return answer
-                    got = attempt(job, agent, offered, call, turn)
-                    pictures += [(call["name"], image) for image in images_in(got)[:4]]
-                    said = json.dumps(plain(got), ensure_ascii=False)
-                except (Stopped, GaveUp):
-                    raise
-                except (ScopeError, ValueError) as problem:
-                    said = f"error: {problem}"
-                messages.append(
-                    {"role": "tool", "tool": call["name"], "id": call["id"], "content": said[:longest_reply]}
-                )
-            for (
-                tool,
-                image,
-            ) in pictures:  # after every tool reply, so the replies follow the assistant message directly
-                messages.append(
-                    {"role": "user", "content": f"The picture from {tool}.", "images": [picture(image)]}
-                )
+                messages.append({"role": "user", "content": call_a_tool})
+            answer = take_turn(job, agent, offered, calls, turn, messages)
+            if answer is not None:
+                outcome.update(status="answered", answer=plain(answer))
+                return answer
         raise ScopeError(f"the agent {agent.name} gave no answer in {turns} turns")
-    except (Stopped, GaveUp, ScopeError, ValueError) as problem:
-        outcome.update(
-            status={Stopped: "stopped", GaveUp: "gave_up"}.get(type(problem), "failed"), error=str(problem)
-        )
+    except (ScopeError, ValueError) as problem:
+        status = {Stopped: "stopped", GaveUp: "gave_up"}.get(type(problem), "failed")
+        outcome.update(status=status, error=str(problem))
         raise
     finally:
         keep = getattr(job.model, "keep", None)
         if keep:
             keep(name, messages, functions, outcome)
+
+
+def agent_functions(agent: "Agent", offered: dict[str, Offer]) -> list[dict[str, Any]]:
+    """The agent's tools, and the two that end its task."""
+    why = {"reason": {"type": ValueType.STRING, "doc": "what stopped you"}}
+    return [
+        *(function(name, doc, takes) for name, (doc, takes, _) in offered.items()),
+        function("answer", "Give the result and end the task.", agent.answer),
+        function("give_up", "End the task without a result.", why),
+    ]
+
+
+def first_messages(agent: "Agent", inputs: Names) -> list[Message]:
+    given = json.dumps(plain(inputs), ensure_ascii=False)
+    return [
+        {"role": "system", "content": f"{rules}\n\n# Skill: {agent.name}\n\n{agent.spec['skill']}"},
+        {
+            "role": "user",
+            "content": f"{agent.spec['description']}\n\nInputs: {given}",
+            "images": [picture(image) for image in images_in(inputs)],
+        },
+    ]
+
+
+def take_turn(
+    job: "Job",
+    agent: "Agent",
+    offered: dict[str, Offer],
+    calls: list[Call],
+    turn: int,
+    messages: list[Message],
+) -> Names | None:
+    """Do the tool calls of one turn and add each reply to messages. Returns the answer when the model gave it.
+
+    A call that fails is told to the model, so it can try again. A stop or give_up ends the conversation."""
+    pictures = []
+    for call in calls:
+        job.left()
+        try:
+            if call["name"] == "answer":
+                return check_args("answer", arguments(call), agent.answer)
+            got = attempt(job, offered, call, turn)
+            pictures += [(call["name"], image) for image in images_in(got)[:4]]
+            said = json.dumps(plain(got), ensure_ascii=False)
+        except (Stopped, GaveUp):
+            raise
+        except (ScopeError, ValueError) as problem:
+            said = f"error: {problem}"
+        reply = {"role": "tool", "tool": call["name"], "id": call["id"], "content": said[:longest_reply]}
+        messages.append(reply)
+    # The pictures come after every tool reply, because the replies must directly follow the calls.
+    for tool, image in pictures:
+        messages.append({"role": "user", "content": f"The picture from {tool}.", "images": [picture(image)]})
+    return None

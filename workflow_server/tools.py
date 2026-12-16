@@ -1,3 +1,5 @@
+"""The cards of the tools that connected MCP servers offer, with their inputs as our rules."""
+
 from fnmatch import fnmatchcase
 from typing import Any, Iterable
 

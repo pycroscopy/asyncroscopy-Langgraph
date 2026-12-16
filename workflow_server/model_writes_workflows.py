@@ -8,7 +8,7 @@ from typing import Any, TypedDict
 import httpx2
 from fastmcp import Client, FastMCP
 
-from .agents import Message, Model
+from .agents import Call, Message, Model, NotJson, arguments
 from .roles import ScopeError
 
 rules = (
@@ -82,26 +82,22 @@ class Author:
         reply_limit: int = 12000,
         refusals: int = 3,
     ) -> None:
-        self.model, self.server, self.turns, self.reply_limit, self.refusals = (
-            model,
-            server,
-            turns,
-            reply_limit,
-            refusals,
-        )
+        self.model, self.server, self.turns = model, server, turns
+        self.reply_limit = reply_limit  # characters of a tool reply that the model sees
+        self.refusals = refusals  # how often the model server may refuse a turn
 
     def show(self, line: str) -> None:
         print(line, flush=True)
 
     async def write(self, task: str) -> Conversation:
+        """Give the model the task, and let it call the server's tools until it stops calling them."""
         name, started = self.model.settings.model, time.time()
         messages: list[Message] = [{"role": "system", "content": rules}, {"role": "user", "content": task}]
         calls: list[ToolCall] = []
-        refused, report, tools = 0, "", []
+        refused, report = 0, ""
         async with Client(self.server) as client:
-            tools = [
-                tool_schema(tool, getattr(self.model, "native", False)) for tool in await client.list_tools()
-            ]
+            as_text = getattr(self.model, "native", False)
+            tools = [tool_schema(tool, as_text) for tool in await client.list_tools()]
             for turn in range(1, self.turns + 1):
                 try:
                     text, asked = await asyncio.to_thread(
@@ -115,9 +111,8 @@ class Author:
                     messages.append({"role": "user", "content": broken})
                     continue
                 except httpx2.HTTPError as problem:
-                    report = (
-                        f"the model {name} could not be reached: {str(problem) or type(problem).__name__}"
-                    )
+                    why = str(problem) or type(problem).__name__
+                    report = f"the model {name} could not be reached: {why}"
                     self.show(f"[{turn}] {report}")
                     break
                 messages.append({"role": "assistant", "content": text, "calls": asked})
@@ -127,36 +122,17 @@ class Author:
                 if not asked:
                     break
                 for call in asked:
-                    args: dict[str, Any] = {}
-                    try:
-                        args = (
-                            json.loads(call["args"] or "{}")
-                            if isinstance(call["args"], str)
-                            else call["args"] or {}
-                        )
-                        reply = reply_text(await client.call_tool(call["name"], args, raise_on_error=False))
-                    except json.JSONDecodeError:
-                        reply = broken
-                    except Exception as problem:
-                        reply = f"the call failed: {problem}"
-                    self.show(f"[{turn}] {call['name']} {json.dumps(args)[:300]}\n    -> {reply[:300]}")
-                    calls.append({"turn": turn, "tool": call["name"], "arguments": args, "reply": reply})
-                    messages.append(
-                        {
-                            "role": "tool",
-                            "tool": call["name"],
-                            "id": call["id"],
-                            "content": reply[: self.reply_limit],
-                        }
-                    )
+                    done = await self.do(client, turn, call)
+                    calls.append(done)
+                    said = done["reply"][: self.reply_limit]
+                    messages.append({"role": "tool", "tool": call["name"], "id": call["id"], "content": said})
         seconds = round(time.time() - started, 1)
-        keep = getattr(self.model, "keep", None)
         outcome = {
             "status": "reported" if report else "no_report",
             "tool_calls": len(calls),
             "seconds": seconds,
         }
-        conversation = keep(name, messages, tools, outcome) if keep else ""
+        keep = getattr(self.model, "keep", None)
         return {
             "model": name,
             "task": task,
@@ -164,5 +140,18 @@ class Author:
             "calls": calls,
             "report": report,
             "messages": messages,
-            "conversation": conversation,
+            "conversation": keep(name, messages, tools, outcome) if keep else "",
         }
+
+    async def do(self, client: Client, turn: int, call: Call) -> ToolCall:
+        """Make one tool call for the model. A failure becomes the reply, so the model can try again."""
+        args: dict[str, Any] = {}
+        try:
+            args = arguments(call)
+            reply = reply_text(await client.call_tool(call["name"], args, raise_on_error=False))
+        except NotJson:
+            reply = broken
+        except Exception as problem:
+            reply = f"the call failed: {problem}"
+        self.show(f"[{turn}] {call['name']} {json.dumps(args)[:300]}\n    -> {reply[:300]}")
+        return {"turn": turn, "tool": call["name"], "arguments": args, "reply": reply}

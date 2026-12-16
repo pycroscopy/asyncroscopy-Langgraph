@@ -24,9 +24,13 @@ README.md says how to use the workflow server. This file says which module does 
 | `call_mcp_server.py` | `Link`, one connection to an MCP server |
 | `servers.py` | `Connected`, all servers in the config, with one of them as the microscope |
 | `walk_workflow.py` | `Runner`, which runs a workflow without LangGraph |
-| `graph.py` | The checks on a workflow, and `Job`, which runs it through LangGraph |
+| `graph.py` | `Workflow` and `Agent`, and `Job`, which runs them through LangGraph |
+| `graph_checks.py` | The checks on inputs and edges that need no library |
 | `library.py` | The database of proven workflows, drafts, runs, lessons and tries |
-| `authoring.py`, `search.py`, `units.py` | What the tools `find_nodes`, `view_workflow` and `draft_workflow` do |
+| `authoring.py` | What the tools `find_nodes`, `view_workflow` and `draft_workflow` answer |
+| `read_spec.py` | Reads a workflow as a model sends it, and repairs the usual slips in its JSON |
+| `node_cards.py` | The cards that `find_nodes` shows |
+| `search.py`, `units.py` | The search, and the lengths in a request |
 | `agents.py` | The model behind an agent node |
 | `model_writes_workflows.py` | `Author`, a model that writes workflows through the server's tools |
 | `proving.py`, `challenge.py`, `export.py`, `run_receipts.py` | Judging a workflow on a challenge task, and the skill files |

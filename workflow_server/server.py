@@ -1,3 +1,5 @@
+"""The MCP server that agents use: its tools, and the queue that does one run at a time on the microscope."""
+
 import threading
 import time
 import uuid
@@ -16,6 +18,7 @@ from . import authoring
 from .agents import Model
 from .graph import Entry, run
 from .library import Library
+from .read_spec import unpack
 from .scope import Scope, plain
 from .search import Finder
 from .servers import Connected
@@ -51,7 +54,20 @@ instructions = (
 )
 
 
+after_run = {
+    RunStatus.DONE: "it ran without an error, which does not mean it did what the user asked. "
+    "Compare each output with the user's goal, in the same unit (outputs are in metres, radians and seconds). "
+    "Then tell the user the outputs, whether they meet the goal, and any setting in left_changed",
+    RunStatus.FAILED: "read error and last_steps. Fix the inputs, or patch the workflow with draft_workflow "
+    "and say in reason what was wrong. Then run it again",
+    RunStatus.STOPPED: "it was stopped. Do not start it again unless the user asks",
+    RunStatus.REFUSED: "nothing was run. Tell the user the error",
+}
+
+
 class Lenient(Middleware):
+    """Answer a call with wrong arguments with a list of the problems, in place of an error."""
+
     async def on_call_tool(
         self,
         context: MiddlewareContext[CallToolRequestParams],
@@ -67,6 +83,26 @@ class Lenient(Middleware):
                     problems, "nothing was done. Call the tool again with the inputs it lists"
                 )
             )
+
+
+def refused(problem: str, next: str) -> Reply:
+    return {**authoring.fail(problem, next), "state": RunStatus.REFUSED}
+
+
+def new_record(workflow: Entry, inputs: Names) -> Live:
+    return {
+        "run_id": uuid.uuid4().hex[:12],
+        "workflow": workflow.name,
+        "status": RunStatus.RUNNING,
+        "inputs": inputs,
+        "outputs": {},
+        "error": "",
+        "started": time.time(),
+        "trace": [],
+        "ended": threading.Event(),
+        "stopping": False,
+        "left_changed": sorted(workflow.leaves()),
+    }
 
 
 class RunQueue:
@@ -92,6 +128,7 @@ class RunQueue:
         self.runs: dict[str, Live] = {}
 
     def ready(self, listed: list[Any] | None = None, needed: set[str] | None = None) -> Scope:
+        """The open scope, connected again where that is needed. listed is an app's new list of servers."""
         try:
             if self.scope:
                 try:
@@ -124,6 +161,7 @@ class RunQueue:
             return
 
     def look(self, wait_s: float = 5.0, again: bool = False, listed: list[Any] | None = None) -> None:
+        """Look at the servers in the worker thread, and wait for at most wait_s. It never disturbs a run."""
         if not self.open_scope:
             return
         old = self.roles is None or self.problem
@@ -142,6 +180,7 @@ class RunQueue:
             return
 
     def here(self) -> dict[str, Any] | None:
+        """The roles, tools and model that a workflow can use now, or None when no server has answered yet."""
         self.look()
         return (
             {
@@ -157,43 +196,25 @@ class RunQueue:
         return next((live for live in self.runs.values() if not live["ended"].is_set()), None)
 
     def start(self, name: str, inputs: Any) -> Live:
-        again = "nothing was run. Fix this and call run_workflow again"
+        """Put a run in the queue. Returns its live record, or the answer that refuses it."""
         try:
             workflow = self.library.workflow(name).check()
-            inputs = authoring.unpack(inputs, "inputs") or {}
+            inputs = unpack(inputs, "inputs") or {}
             if not isinstance(inputs, dict):
                 raise ValueError(f"inputs must be an object of name: value, not {type(inputs).__name__}")
             workflow.check_inputs(inputs)
         except (KeyError, ValueError) as problem:
-            return {**authoring.fail(authoring.say(problem), again), "state": RunStatus.REFUSED}
+            return refused(authoring.say(problem), "nothing was run. Fix this and call run_workflow again")
         if not self.open_scope:
-            return {
-                **authoring.fail(self.problem, "nothing was run. Tell the user"),
-                "state": RunStatus.REFUSED,
-            }
+            return refused(self.problem, "nothing was run. Tell the user")
         with self.lock:
             busy = self.current()
             if busy:
-                return {
-                    **authoring.fail(
-                        f"run {busy['run_id']} of {busy['workflow']} is still going, and the microscope does one run at a time",
-                        f"nothing was run. Wait with workflow_status and run_id {busy['run_id']}, then call run_workflow again",
-                    ),
-                    "state": RunStatus.REFUSED,
-                }
-            live = {
-                "run_id": uuid.uuid4().hex[:12],
-                "workflow": workflow.name,
-                "status": RunStatus.RUNNING,
-                "inputs": inputs,
-                "outputs": {},
-                "error": "",
-                "started": time.time(),
-                "trace": [],
-                "ended": threading.Event(),
-                "stopping": False,
-                "left_changed": sorted(workflow.leaves()),
-            }
+                return refused(
+                    f"run {busy['run_id']} of {busy['workflow']} is still going, and the microscope does one run at a time",
+                    f"nothing was run. Wait with workflow_status and run_id {busy['run_id']}, then call run_workflow again",
+                )
+            live = new_record(workflow, inputs)
             self.runs[live["run_id"]] = live
             for old in list(self.runs)[:-50]:
                 del self.runs[old]
@@ -273,6 +294,7 @@ def brief_step(entry: TraceEntry) -> Names:
 
 
 def reply(record: Live, runner: RunQueue | None = None, wait_s: float = 0.0) -> Reply:
+    """What run_workflow and workflow_status say about a run, after waiting up to wait_s for it to end."""
     ended = record.get("ended")
     if ended:
         ended.wait(max(0.0, min(float(wait_s), longest_wait)))
@@ -294,29 +316,36 @@ def reply(record: Live, runner: RunQueue | None = None, wait_s: float = 0.0) -> 
         out["at_node"] = trace[-1]["node"]
     if going:
         out["progress"] = {**runner.progress(), "step": out.get("at_node")}
-        return {
-            **out,
-            "next": f"still running. Call workflow_status with run_id {record['run_id']}, or stop_workflow to end it",
-        }
-    out.update(
-        ended=record["started"] + (record.get("seconds") or 0),
-        seconds=record.get("seconds"),
-        calls=record.get("role_calls"),
-    )
-    if record.get("left_changed"):
-        out["left_changed"] = record["left_changed"]
-    if record.get("lesson"):
-        out["lesson"] = record["lesson"]
+        again = (
+            f"still running. Call workflow_status with run_id {record['run_id']}, or stop_workflow to end it"
+        )
+        return {**out, "next": again}
+    out["ended"] = record["started"] + (record.get("seconds") or 0)
+    out["seconds"], out["calls"] = record.get("seconds"), record.get("role_calls")
+    for key in ("left_changed", "lesson"):
+        if record.get(key):
+            out[key] = record[key]
     if state == RunStatus.FAILED:
         out["last_steps"] = [brief_step(entry) for entry in trace[-3:]]
-    out["next"] = {
-        RunStatus.DONE: "it ran without an error, which does not mean it did what the user asked. Compare each output with the user's goal, "
-        "in the same unit (outputs are in metres, radians and seconds). Then tell the user the outputs, whether they meet the goal, and any setting in left_changed",
-        RunStatus.FAILED: "read error and last_steps. Fix the inputs, or patch the workflow with draft_workflow and say in reason what was wrong. Then run it again",
-        RunStatus.STOPPED: "it was stopped. Do not start it again unless the user asks",
-        RunStatus.REFUSED: "nothing was run. Tell the user the error",
-    }.get(state, "")
-    return out
+    return {**out, "next": after_run.get(state, "")}
+
+
+def names_a_server(one: Any) -> bool:
+    texts = [one.get("name"), one.get("url")] if isinstance(one, dict) else [None]
+    return all(isinstance(text, str) for text in texts) and bool(one["url"])
+
+
+def listed_run(row: dict[str, Any]) -> Reply:
+    """A run in one line, for list_runs."""
+    running = row["status"] == RunStatus.RUNNING
+    return {
+        "run_id": row["run_id"],
+        "workflow": row["workflow"],
+        "state": row["status"],
+        "started": row["started"],
+        "ended": None if running else row["started"] + (row.get("seconds") or 0),
+        **({"error": row["error"][:200]} if row["error"] else {}),
+    }
 
 
 def make_server(
@@ -421,22 +450,7 @@ def make_server(
         known = {record["run_id"] for record in live}
         rows = live + [row for row in library.runs(name or None, max(1, limit)) if row["run_id"] not in known]
         rows = sorted(rows, key=lambda row: -row["started"])[: max(1, limit)]
-        return {
-            "ok": True,
-            "runs": [
-                {
-                    "run_id": row["run_id"],
-                    "workflow": row["workflow"],
-                    "state": row["status"],
-                    "started": row["started"],
-                    "ended": None
-                    if row["status"] == RunStatus.RUNNING
-                    else row["started"] + (row.get("seconds") or 0),
-                    **({"error": row["error"][:200]} if row["error"] else {}),
-                }
-                for row in rows
-            ],
-        }
+        return {"ok": True, "runs": [listed_run(row) for row in rows]}
 
     def shown() -> Reply:
         scope = runner.scope
@@ -456,17 +470,7 @@ def make_server(
     @server.tool(output_schema=None)
     def set_connected_servers(servers: ServerList = None) -> dict:
         """For apps: give the list of servers the app is connected to. It replaces the list the app gave before."""
-        if (
-            not isinstance(servers, list)
-            or len(servers) > 50
-            or not all(
-                isinstance(one, dict)
-                and isinstance(one.get("name"), str)
-                and isinstance(one.get("url"), str)
-                and one["url"]
-                for one in servers
-            )
-        ):
+        if not isinstance(servers, list) or len(servers) > 50 or not all(map(names_a_server, servers)):
             return authoring.fail(
                 "servers must be a list of at most 50 objects with name and url as text",
                 "nothing was changed",
