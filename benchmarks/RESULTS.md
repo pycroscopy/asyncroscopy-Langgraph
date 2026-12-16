@@ -37,7 +37,7 @@ Each request (`benchmarks/requests_tasks.json`) gave the goal, the success limit
 
 So a model-written workflow that runs is not yet one that works. The shipped workflows remain the ones to use.
 
-A second round on a fresh library and twin added two facts to the docs: how to use `measure_defocus` to reach focus, and that a height error shows under stage tilt. The model then wrote four workflows again; find_particles was left out because no workflow can pass it. On seeds 3401–3405 all four still failed. Autofocus came closer, ending 0.7 to 2.5 um from focus instead of about 100 um, against a 50 nm limit. The C2 workflow did not move the aperture. raster_count counted 0. Eucentric height was not saved. Logs: `outputs/authored/` (round 1 in `round1_edmore/`).
+A second round on a fresh library and twin added two facts to the docs: how to use `measure_defocus` to reach focus, and that a height error shows under stage tilt. The model then wrote four workflows again; find_particles was left out because no workflow can pass it. On seeds 3401–3405 all four still failed. Autofocus came closer, ending 0.7 to 2.5 um from focus instead of about 100 um, against a 50 nm limit. The C2 workflow did not move the aperture. raster_count counted 0. Eucentric height was not saved.
 
 Library fixes found this way, each general and tested:
 - Expressions accept dicts with text keys.
@@ -62,7 +62,7 @@ gather → author → validate → export and evaluate → repair or freeze → 
 | factory_tem_autofocus_v3 | 5 of 5, frozen | 18, −0.1, −38, −4.6, 50 |
 | holdout 101–105, once | **5 of 5** | 1.1, −18.0, −2.5, 2.0, −6.9 (34–43 s each) |
 
-The frozen file's hash is 059b75f0653ca1740003db6ed817d58cad1808ea045bc98cfe25e7bb86c92e6e. Nobody edited the workflow. The model saw the request, the library's guides (including the two facts added after the one-shot rounds) and the development results. The workflow sweeps the focus wide and then fine with `focus_sweep`, measures with `measure_defocus`, sets the focus and measures again. The last setting step is odd, but the result passed ground truth on seeds it never saw. Records are in `outputs/factory/`.
+The frozen file's hash is 059b75f0653ca1740003db6ed817d58cad1808ea045bc98cfe25e7bb86c92e6e. Nobody edited the workflow. The model saw the request, the library's guides (including the two facts added after the one-shot rounds) and the development results. The workflow sweeps the focus wide and then fine with `focus_sweep`, measures with `measure_defocus`, sets the focus and measures again. The last setting step is odd, but the result passed ground truth on seeds it never saw.
 
 ### The other four tasks: all exhausted
 
@@ -75,7 +75,7 @@ Each of the other four tasks then had a full campaign of 8 candidates. Every dev
 | raster_count | exhausted, 8 candidates | counts 6–488 against 210–247 true; candidates that counted something either missed most particles or counted about twice the true number |
 | find_particles | exhausted, 8 candidates | found 0 on every seed; no honest skill passes this task (see above) |
 
-Two faults in the setup were found and fixed before this round. Both earlier attempts are kept in `outputs/factory/round1_eucentric/` and `round2_eucentric/`.
+Two faults in the setup were found and fixed before this round.
 
 - Every early eucentric candidate restored `stage.move`, which also undid its own height correction. The guide now warns that restore puts back every value of a role.
 - A candidate stopped mid-run had left the twin's stage far off, and the scorer's setup does not reset it. The factory now starts a fresh twin for each evaluation (`--twin`, `--twin-dir`), and it passes the scorer's per-run errors from `result.json` back to the model.
@@ -200,7 +200,7 @@ Each request was tried once or twice. This shows that the path works, and is not
 
 ## Gemma 4 31B writes five workflows by itself
 
-`benchmarks/write_workflows_with_model.py` gave `gemma4:31b` each request in `benchmarks/requests.json` and `benchmarks/requests_unseen.json` and only the tools of the workflow_server MCP server. The twin was EDMORE's, through its MCP server, with its `twin_*` answer tools hidden. Nothing in the library was written for these requests. Each saved workflow was then run twice more with no model. All ten were written, saved, and gave the same result in both reruns. Reading each one against its request:
+`benchmarks/write_workflows_with_model.py` gave `gemma4:31b` each of ten requests (five are in `benchmarks/requests.json`) and only the tools of the workflow_server MCP server. The twin was EDMORE's, through its MCP server, with its `twin_*` answer tools hidden. Nothing in the library was written for these requests. Each saved workflow was then run twice more with no model. All ten were written, saved, and gave the same result in both reruns. Reading each one against its request:
 
 | Request | Workflow | Verdict |
 |---|---|---|
@@ -215,7 +215,7 @@ Each request was tried once or twice. This shows that the path works, and is not
 | particle_census | particle_count_mag_100k | Wrong: counts 0 at focus. |
 | image_shift_check | check_image_shift_deflector | Not verifiable: a direct probe of the twin's image shift gave match quality 6.7 to 8.3 at 50000x to 200000x. |
 
-The first five are in `benchmarks/authored/`. Three of those five are fully correct. The others are deterministic but not right, and the table says why. In the first batch the model server refused three tool calls for two requests because Gemma wrote broken JSON; the script now tells the model and lets it try again, and the second batch had no refusals.
+Three of the first five are fully correct. The others are deterministic but not right, and the table says why. In the first batch the model server refused three tool calls for two requests because Gemma wrote broken JSON; the script now tells the model and lets it try again, and the second batch had no refusals.
 
 ## The shipped workflows after tonight's changes
 
