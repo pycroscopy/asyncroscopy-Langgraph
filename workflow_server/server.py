@@ -5,6 +5,7 @@ import time
 import uuid
 from concurrent.futures import Future, ThreadPoolExecutor
 from concurrent.futures import TimeoutError as NotYet
+from pathlib import Path
 from typing import Annotated, Any, Callable
 
 from fastmcp import FastMCP
@@ -14,8 +15,9 @@ from fastmcp.tools import ToolResult
 from mcp.types import CallToolRequestParams
 from pydantic import WithJsonSchema
 
-from . import authoring
+from . import authoring, event_log
 from .agents import Model
+from .event_log import Event
 from .graph import Entry, run
 from .library import Library
 from .read_spec import unpack
@@ -44,6 +46,7 @@ services = {
 Live = dict[str, Any]
 Reply = authoring.Reply
 acting = {"run_workflow": "high", "stop_workflow": "low"}
+unlogged = {"set_connected_servers"}  # an app may send an address with a password in it
 policy = (
     "Workflows written by agents run on the connected instruments without a separate approval here. An instrument's own server still applies its "
     "approvals and limits to every call. A direct connection refuses anything but a known simulator."
@@ -83,6 +86,27 @@ class Lenient(Middleware):
                     problems, "nothing was done. Call the tool again with the inputs it lists"
                 )
             )
+
+
+class CallLog(Middleware):
+    """Write every tool call to the log."""
+
+    async def on_call_tool(
+        self,
+        context: MiddlewareContext[CallToolRequestParams],
+        call_next: CallNext[CallToolRequestParams, ToolResult],
+    ) -> ToolResult:
+        tool = context.message.name
+        with event_log.timed(Event.TOOL, tool=tool) as facts:
+            if tool not in unlogged:
+                facts["arguments"] = context.message.arguments
+            result = await call_next(context)
+            got = result.structured_content or {}
+            if "run_id" in got:
+                facts["run_id"] = got["run_id"]
+            if got.get("ok") is False:
+                facts["error"] = "; ".join(got.get("problems") or [str(got.get("error", ""))])
+            return result
 
 
 def refused(problem: str, next: str) -> Reply:
@@ -330,6 +354,19 @@ def reply(record: Live, runner: RunQueue | None = None, wait_s: float = 0.0) -> 
     return {**out, "next": after_run.get(state, "")}
 
 
+def start_log(library: Library, settings: Settings) -> None:
+    """Write the log where the config says, or else in the folder logs beside the library file."""
+    place = log_folder(library, settings)
+    if place:
+        event_log.start(place)
+
+
+def log_folder(library: Library, settings: Settings) -> Path | None:
+    if settings.log:
+        return Path(settings.log)
+    return None if library.home.path == ":memory:" else Path(library.home.path).parent / "logs"
+
+
 def names_a_server(one: Any) -> bool:
     texts = [one.get("name"), one.get("url")] if isinstance(one, dict) else [None]
     return all(isinstance(text, str) for text in texts) and bool(one["url"])
@@ -355,6 +392,7 @@ def make_server(
     model: Model | None = None,
 ) -> FastMCP:
     settings = settings or Settings()
+    start_log(library, settings)
     instance = uuid.uuid4().hex
 
     def connected() -> Scope:
@@ -363,7 +401,7 @@ def make_server(
     model = model or (Model(settings.agent) if settings.agent.model else None)
     runner = RunQueue(library, open_scope or connected, model)
     finder = Finder(library, settings.search)
-    server = FastMCP(settings.name, instructions=instructions, middleware=[Lenient()])
+    server = FastMCP(settings.name, instructions=instructions, middleware=[CallLog(), Lenient()])
     server.runner = runner
     reads = {"readOnlyHint": True}
 

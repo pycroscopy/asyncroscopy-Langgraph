@@ -7,14 +7,16 @@ which is walk_workflow.Runner with LangGraph, agents and the tools of other serv
 import hashlib
 import json
 import re
+import uuid
 from typing import TYPE_CHECKING, Annotated, Any, Callable, Iterator, TypedDict, cast
 
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
-from . import file_steps  # noqa: F401  (registers save_image)
+from . import event_log, file_steps  # noqa: F401  (registers save_image)
 from . import steps as step_module
 from .agents import converse
+from .event_log import Event
 from .expressions import expressions_in, fill, references
 from .graph_checks import (
     Link,
@@ -622,6 +624,7 @@ class Job(Runner):
         self.model = model
 
     def report(self, entry: TraceEntry) -> None:
+        event_log.write(Event.NODE, **{key: value for key, value in entry.items() if key != "gave"})
         if self.on_event:
             self.on_event(entry)
 
@@ -688,4 +691,9 @@ def run(
     if problem:
         raise ScopeError(problem)
     job = Job(scope, float(max_seconds or workflow.spec.get("max_seconds") or 600), on_event, model)
-    return run_record(job, workflow, inputs, workflow.outside(), run_id, hash=workflow.hash())
+    run_id = run_id or uuid.uuid4().hex[:12]
+    with event_log.during(run_id=run_id) as used:
+        record = run_record(job, workflow, inputs, workflow.outside(), run_id, hash=workflow.hash())
+        shown = ("workflow", "backend", "status", "error", "seconds", "role_calls", "inputs", "outputs")
+        event_log.write(Event.RUN, **{key: record[key] for key in shown}, **used)
+    return record

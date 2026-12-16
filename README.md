@@ -46,6 +46,7 @@ search: {model: nomic-embed-text}
 - `servers`: an AutoScript microscope or simulator by `autoscript: HOST:PORT`, or MCP servers by `url`. A server that refuses streamable HTTP, such as pyTEMlib serving SSE at `/mcp`, is tried again over SSE. AutoScript directly is the fastest, because each role is one call. The MCP servers of EDMORE and asyncroscopy give the same workflows through their tools. Every server listed is connected when it is running and skipped when it is not, and the next call tries again; `enabled: false` leaves one out. `exclude` hides tools by name. `token_env` names an environment variable that holds a token.
 - `microscope`: the server whose tools become the roles. The tools of a second microscope are not offered, so one workflow cannot drive two instruments.
 - `app`: the Angstrom database. When it is set, the servers saved in Angstrom are connected too.
+- `log`: the folder for the log. The default is the folder `logs` beside the library file. See [The log](#the-log).
 - `agent`: the model for agent nodes. A `url` that ends in `/v1` is an OpenAI-compatible server; the default is Ollama on this computer. `key_env` names the variable that holds a key. `training_data` names a JSONL file. Every model turn is then saved there in the OpenAI chat format, as an example for fine-tuning. `TrainingLog.label` adds a line that grades a conversation, for example with its score.
 - `search`: the embedding model for `find_nodes`. Without it, the search uses words only and says so.
 
@@ -173,6 +174,22 @@ The folder has `scorer_output.json`, `skill.py`, `provenance.json`, `README.md` 
 Choose the model in the first code cell. Set `TWIN_AUTOSCRIPT` (default `127.0.0.1:7524`) and `MLM3_CHALLENGES` (default `../../MLM3_Challenges`) before you start Jupyter, or edit the same cell.
 
 `compare_servers` runs one shipped workflow unchanged on each server in its list: AutoScript direct, EDMORE MCP and asyncroscopy MCP. Set `TASK` to choose the workflow. It is not scored. It shows that a workflow does not depend on how the microscope is reached. A server that lacks a role the workflow needs is named with the missing roles, and the workflow does not start there.
+
+## The log
+
+The server, the command line and the notebooks write a log, one file a day. Each line is one JSON object with `time`, `event`, `seconds` and, when something failed, `error`. The events are:
+
+- `model`: one call of a model, with `tokens_read`, `tokens_written` and the tools it called. The counts come from the model server.
+- `tool`: one call of a tool of this server, with its arguments.
+- `node`: one node of a run, or one tool call of an agent node.
+- `run`: one whole run, with its status, outputs, role calls and the tokens of its agents.
+- `conversation`: one model that writes workflows, from its task to its report, with its tokens.
+
+Lines that belong to a run have its `run_id`, and lines of a model that writes have its `conversation`. The log holds no images, and cuts values longer than 2000 characters. This adds up the latest day:
+
+```
+python -m workflow_server --config configs/autoscript.yaml log
+```
 
 ## Safety
 

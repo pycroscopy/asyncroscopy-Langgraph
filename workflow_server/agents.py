@@ -7,6 +7,8 @@ import os
 import re
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
+from dataclasses import dataclass
 from functools import partial
 from typing import TYPE_CHECKING, Any, Callable
 
@@ -15,6 +17,8 @@ import numpy as np
 from imageio.v3 import imwrite
 from skimage.transform import resize
 
+from . import event_log
+from .event_log import Event
 from .expressions import Names
 from .roles import Rule, Rules, ScopeError, Stopped, ValueType, check_args, roles
 from .save_training_data import TrainingLog, openai_messages
@@ -104,6 +108,16 @@ def function(name: str, doc: str, takes: Rules) -> dict[str, Any]:
     }
 
 
+@dataclass(frozen=True)
+class Turn:
+    """What a model server answered to one request."""
+
+    text: str
+    calls: list[Call]
+    tokens_read: int
+    tokens_written: int
+
+
 class Model:
     """A language model on an Ollama server, or on a server with an OpenAI-compatible /v1 API."""
 
@@ -123,7 +137,8 @@ class Model:
         self, name: str, messages: list[Message], tools: list[dict[str, Any]], job: "Job"
     ) -> tuple[str, list[Call]]:
         limit = min(self.settings.timeout_s, job.left())
-        future = self.worker.submit(self.chat, name, messages, tools, limit)
+        # The copy of the context carries the run's id and counts into the worker thread.
+        future = self.worker.submit(copy_context().run, self.chat, name, messages, tools, limit)
         while True:
             try:
                 return future.result(0.2)
@@ -140,8 +155,13 @@ class Model:
     def chat(
         self, name: str, messages: list[Message], tools: list[dict[str, Any]], limit: float
     ) -> tuple[str, list[Call]]:
-        """One turn: the model's text and its tool calls, from Ollama's own API or from an OpenAI-compatible /v1 API."""
-        return (self._native if self.native else self._open)(name, messages, tools, limit)
+        """One turn: the model's text and its tool calls. The log gets the tokens that the server counted."""
+        with event_log.timed(Event.MODEL, model=name, messages=len(messages)) as facts:
+            turn = (self._native if self.native else self._open)(name, messages, tools, limit)
+            facts.update(tokens_read=turn.tokens_read, tokens_written=turn.tokens_written)
+            facts["calls"] = [call["name"] for call in turn.calls]
+            event_log.count(turn.tokens_read, turn.tokens_written)
+            return turn.text, turn.calls
 
     def keep(
         self, name: str, messages: list[Message], tools: list[dict[str, Any]], outcome: dict[str, Any]
@@ -162,9 +182,7 @@ class Model:
             raise ScopeError(f"the model {body['model']} refused: {got.status_code} {got.text[:300]}")
         return got.json()
 
-    def _native(
-        self, name: str, messages: list[Message], tools: list[dict[str, Any]], limit: float
-    ) -> tuple[str, list[Call]]:
+    def _native(self, name: str, messages: list[Message], tools: list[dict[str, Any]], limit: float) -> Turn:
         sent = []
         for m in messages:
             one = {"role": m["role"], "content": m["content"]}
@@ -189,25 +207,34 @@ class Model:
                 "options": {"num_ctx": self.settings.context, "temperature": 0, "seed": 1},
             },
             limit,
-        )["message"]
-        return got.get("content") or "", [
+        )
+        said = got["message"]
+        calls = [
             {"id": f"call_{i}", "name": c["function"]["name"], "args": c["function"]["arguments"]}
-            for i, c in enumerate(got.get("tool_calls") or [])
+            for i, c in enumerate(said.get("tool_calls") or [])
         ]
+        return Turn(
+            said.get("content") or "", calls, got.get("prompt_eval_count") or 0, got.get("eval_count") or 0
+        )
 
-    def _open(
-        self, name: str, messages: list[Message], tools: list[dict[str, Any]], limit: float
-    ) -> tuple[str, list[Call]]:
+    def _open(self, name: str, messages: list[Message], tools: list[dict[str, Any]], limit: float) -> Turn:
         sent = openai_messages(messages)
         got = self._post(
             "/chat/completions",
             {"model": name, "messages": sent, "tools": tools, "temperature": 0, "seed": 1},
             limit,
-        )["choices"][0]["message"]
-        return got.get("content") or "", [
+        )
+        said, used = got["choices"][0]["message"], got.get("usage") or {}
+        calls = [
             {"id": c["id"], "name": c["function"]["name"], "args": c["function"]["arguments"]}
-            for c in got.get("tool_calls") or []
+            for c in said.get("tool_calls") or []
         ]
+        return Turn(
+            said.get("content") or "",
+            calls,
+            used.get("prompt_tokens") or 0,
+            used.get("completion_tokens") or 0,
+        )
 
 
 def offers(job: "Job", agent: "Agent") -> dict[str, Offer]:

@@ -7,6 +7,7 @@ from pathlib import Path
 
 from fastmcp import Client
 
+from workflow_server import event_log
 from workflow_server.agents import Model
 from workflow_server.model_writes_workflows import Author, reply_text
 from workflow_server.settings import AgentSettings
@@ -98,6 +99,7 @@ def main():
     parser.add_argument(
         "--training-data", default="", help="JSON lines file that keeps each conversation for fine-tuning"
     )
+    parser.add_argument("--log", default="outputs/logs", help="folder for the log of the model's calls")
     options = parser.parse_args()
     if bool(options.task) == bool(options.requests):
         parser.error("give one task, or --requests FILE")
@@ -106,6 +108,7 @@ def main():
         if options.requests
         else {"task": options.task}
     )
+    event_log.start(options.log)
     results = {}
     for name in options.only or given:
         print(f"=== {name}", flush=True)

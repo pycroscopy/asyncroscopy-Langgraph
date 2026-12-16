@@ -10,7 +10,7 @@ from pathlib import Path
 from types import FrameType
 from typing import Any, Callable, Sequence
 
-from . import authoring, run_receipts, server
+from . import authoring, event_log, run_receipts, server
 from .agents import Model
 from .challenge import Task
 from .export import export, mode_folder, score
@@ -76,6 +76,12 @@ def list_workflows(desk: Desk) -> int:
 def find_nodes(desk: Desk) -> int:
     finder = Finder(desk.library, desk.settings.search)
     return show_reply(authoring.find(desk.library, finder, " ".join(desk.args.query), desk.args.kind))
+
+
+def show_log(desk: Desk) -> int:
+    folder = server.log_folder(desk.library, desk.settings)
+    show({"folder": str(folder), **event_log.summary(event_log.lines(folder, desk.args.days))})
+    return 0
 
 
 def view_workflow(desk: Desk) -> int:
@@ -238,6 +244,11 @@ def add_commands(parser: argparse.ArgumentParser) -> None:
     find.add_argument("query", nargs="*")
     find.add_argument("--kind", default="", choices=["", *FoundKind])
 
+    log = command(
+        "log", show_log, "add up the log: tokens by model, and calls and errors by tool and workflow"
+    )
+    log.add_argument("--days", type=int, default=1, help="how many of the latest days with a log")
+
     view = command("view", view_workflow, "show one workflow")
     view.add_argument("name")
     view.add_argument(
@@ -356,6 +367,7 @@ def act(args: argparse.Namespace) -> int:
     settings = chosen(args)
     library = Library(args.db or settings.database or None)
     drafts = Drafts(library, shipped=True)
+    server.start_log(library, settings)
     try:
         return args.do(Desk(args, settings, library, drafts))
     finally:

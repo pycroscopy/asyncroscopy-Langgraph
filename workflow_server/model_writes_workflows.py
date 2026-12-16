@@ -3,12 +3,15 @@
 import asyncio
 import json
 import time
+import uuid
 from typing import Any, TypedDict
 
 import httpx2
 from fastmcp import Client, FastMCP
 
+from . import event_log
 from .agents import Call, Message, Model, NotJson, arguments
+from .event_log import Event
 from .roles import ScopeError
 
 rules = (
@@ -41,6 +44,7 @@ class Conversation(TypedDict):
     report: str
     messages: list[Message]
     conversation: str  # its id in the training data, empty when none is kept
+    usage: dict[str, int]  # model_calls, tokens_read and tokens_written
 
 
 def tool_schema(tool: Any, objects_as_text: bool = False) -> dict[str, Any]:
@@ -91,6 +95,15 @@ class Author:
 
     async def write(self, task: str) -> Conversation:
         """Give the model the task, and let it call the server's tools until it stops calling them."""
+        with (
+            event_log.during(conversation=uuid.uuid4().hex[:12]) as used,
+            event_log.timed(Event.CONVERSATION, model=self.model.settings.model, task=task) as facts,
+        ):
+            done = await self.talk(task)
+            facts.update(used, tool_calls=len(done["calls"]), report=done["report"])
+            return {**done, "usage": used}
+
+    async def talk(self, task: str) -> Conversation:
         name, started = self.model.settings.model, time.time()
         messages: list[Message] = [{"role": "system", "content": rules}, {"role": "user", "content": task}]
         calls: list[ToolCall] = []

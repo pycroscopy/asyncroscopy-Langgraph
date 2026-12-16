@@ -12,7 +12,7 @@ import yaml
 
 name_rule = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
 default_port = 8006
-tops = {"app", "mcp", "library", "microscope", "servers", "agent", "search"}
+tops = {"app", "mcp", "library", "log", "microscope", "servers", "agent", "search"}
 keys = {
     "mcp": {"name", "http_host", "http_port", "allow_network"},
     "library": {"database"},
@@ -73,6 +73,7 @@ class Settings:
     database: str = ""
     microscope: str = ""
     app: str = ""
+    log: str = ""  # the folder of the log; empty for the folder logs beside the library file
     servers: tuple[ServerSettings, ...] = ()
     agent: AgentSettings = field(default_factory=AgentSettings)
     search: SearchSettings = field(default_factory=SearchSettings)
@@ -164,7 +165,7 @@ def from_raw(raw: Any) -> Settings:
     for name, texts in text_keys.items():
         for key in texts:
             check_text(f"{name}.{key}", given[name].get(key), problems)
-    for key in ("microscope", "app"):
+    for key in ("microscope", "app", "log"):
         check_text(key, raw.get(key), problems)
     mcp, agent = given["mcp"], given["agent"]
     number(mcp, "http_port", int, 1, 65535, problems, "mcp")
@@ -182,6 +183,7 @@ def from_raw(raw: Any) -> Settings:
         database=str(given["library"].get("database", "")),
         microscope=microscope,
         app=str(raw.get("app") or ""),
+        log=str(raw.get("log") or ""),
         servers=tuple(servers),
         agent=AgentSettings(**agent),
         search=SearchSettings(**given["search"]),

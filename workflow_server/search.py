@@ -13,6 +13,9 @@ if TYPE_CHECKING:
 import httpx2
 import numpy as np
 
+from . import event_log
+from .event_log import Event
+
 common = set(
     "a an and any are as at be by can do does for from get give has have how i if in into is it its make me my of on one or so some than that the "
     "their them then there these this to use want what when where which will with you".split()
@@ -75,13 +78,16 @@ class Finder:
         self.lock = threading.Lock()
 
     def _embed(self, texts: list[str], seconds: float) -> np.ndarray:
-        got = httpx2.post(
-            f"{self.settings.url.rstrip('/')}/api/embed",
-            json={"model": self.settings.model, "input": texts, "truncate": True},
-            timeout=seconds,
-        )
-        got.raise_for_status()
-        return np.array(got.json()["embeddings"], dtype=np.float32)
+        with event_log.timed(Event.MODEL, model=self.settings.model, texts=len(texts)) as facts:
+            reply = httpx2.post(
+                f"{self.settings.url.rstrip('/')}/api/embed",
+                json={"model": self.settings.model, "input": texts, "truncate": True},
+                timeout=seconds,
+            )
+            reply.raise_for_status()
+            got = reply.json()
+            facts["tokens_read"] = got.get("prompt_eval_count") or 0
+            return np.array(got["embeddings"], dtype=np.float32)
 
     def _model(self) -> str:
         if self.digest is None:

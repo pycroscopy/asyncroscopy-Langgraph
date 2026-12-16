@@ -34,7 +34,9 @@ README.md says how to use the workflow server. This file says which module does 
 | `agents.py` | The model behind an agent node |
 | `model_writes_workflows.py` | `Author`, a model that writes workflows through the server's tools |
 | `proving.py`, `challenge.py`, `export.py`, `run_receipts.py` | Judging a workflow on a challenge task, and the skill files |
+| `event_log.py` | The log of model calls, tool calls, nodes and runs |
 | `save_training_data.py` | Conversations kept for fine-tuning |
+| `json_lines.py` | Adds lines to a file that several programs write |
 
 ## Rules the code keeps
 

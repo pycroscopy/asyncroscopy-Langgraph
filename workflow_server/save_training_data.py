@@ -7,19 +7,15 @@ messages and tools, from the conversations that a test keeps.
 """
 
 import json
-import os
-import threading
 import time
 import uuid
 from pathlib import Path
 from typing import Any, Callable
 
+from .json_lines import Line, append, read
+
 Message = dict[str, Any]
 Call = dict[str, Any]
-Line = dict[str, Any]
-
-locks: dict[Path, threading.Lock] = {}
-locks_lock = threading.Lock()
 
 
 def openai_messages(messages: list[Message]) -> list[Message]:
@@ -54,32 +50,18 @@ def openai_messages(messages: list[Message]) -> list[Message]:
 
 
 class TrainingLog:
-    """One JSONL file. Each line is written with a single append, under one lock per file for all logs in this process."""
+    """One JSONL file of conversations."""
 
     def __init__(self, path: str | Path) -> None:
         self.path = Path(path).resolve()
-        with locks_lock:
-            self.lock = locks.setdefault(self.path, threading.Lock())
-
-    def _append(self, line: Line) -> None:
-        data = (json.dumps(line, ensure_ascii=False, default=str) + "\n").encode("utf-8")
-        with self.lock:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            handle = os.open(
-                self.path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_BINARY", 0), 0o644
-            )
-            try:
-                while data:
-                    data = data[os.write(handle, data) :]
-            finally:
-                os.close(handle)
 
     def save(
         self, model: str, messages: list[Message], tools: list[dict[str, Any]], outcome: dict[str, Any]
     ) -> str:
         """Save one whole conversation and how it ended. Returns its id, for label."""
         conversation = uuid.uuid4().hex[:16]
-        self._append(
+        append(
+            self.path,
             {
                 "conversation": conversation,
                 "time": time.time(),
@@ -87,21 +69,18 @@ class TrainingLog:
                 "outcome": outcome,
                 "messages": openai_messages(messages),
                 "tools": tools,
-            }
+            },
         )
         return conversation
 
     def label(self, conversation: str, outcome: dict[str, Any]) -> None:
         """Grade a saved conversation, for example with the score of the workflow it wrote."""
-        self._append({"conversation": conversation, "time": time.time(), "label": outcome})
+        append(self.path, {"conversation": conversation, "time": time.time(), "label": outcome})
 
     def lines(self) -> list[Line]:
         """The conversations, each with its labels merged into its outcome."""
-        if not self.path.exists():
-            return []
         found, labels = [], {}
-        for text in self.path.read_text(encoding="utf-8").splitlines():
-            line = json.loads(text)
+        for line in read(self.path):
             if "label" in line:
                 labels.setdefault(line["conversation"], {}).update(line["label"])
             else:
