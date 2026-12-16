@@ -52,10 +52,10 @@ search: {model: nomic-embed-text}
 Start the microscope first, from its own repository: the EDMORE twin (`python -m tem_twin3` in EDMORE's `vendor/talos-twin`, AutoScript on port 7524), a real instrument, or asyncroscopy's MCP server. This repository does not start them. Then:
 
 ```
-python startup_scripts/start_server.py --yaml configs/autoscript.yaml
+python startup_scripts/workflow_server.py --yaml configs/autoscript.yaml
 ```
 
-It starts the workflow MCP server at `http://127.0.0.1:8006/mcp`. `startup_guis/start_server_window.py` does the same in a window: it edits the config, starts and stops the server, and shows the connected servers and their roles.
+It starts the workflow MCP server at `http://127.0.0.1:8006/mcp`. `startup_guis/workflow_server.py` does the same in a window: it edits the config, starts and stops the server, and shows the connected servers and their roles.
 
 ## Use it from the GUI
 

@@ -1,4 +1,3 @@
-import json
 import os
 import signal
 import socket
@@ -6,14 +5,21 @@ import subprocess
 import sys
 import time
 
-import psutil
 import pytest
 import yaml
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from startup_scripts import config_schema, start_server
-from startup_scripts.start_and_stop_processes import answers, clean_up, identity, own_group, stop_tree
+from startup_scripts import workflow_server as launcher
+from startup_scripts.workflow_server import port_in_use
+
+ready = "Uvicorn running on"
+
+
+@pytest.fixture
+def port():
+    with socket.create_server(("127.0.0.1", 0)) as free:
+        return free.getsockname()[1]
 
 
 def workflow_config(folder, port, **more):
@@ -24,83 +30,77 @@ def workflow_config(folder, port, **more):
 
 
 def launch(path, *extra):
-    return subprocess.Popen([sys.executable, "-u", start_server.__file__, "--yaml", str(path), *extra], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                            text=True, **own_group())
+    group = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else {"start_new_session": True}
+    return subprocess.Popen([sys.executable, "-u", launcher.__file__, "--yaml", str(path), *extra], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            text=True, **group)
 
 
-def read_until(process, start):
+def read_until_ready(process):
     lines = []
     for line in process.stdout:
-        lines.append(line.strip())
-        if line.startswith(start):
-            return lines
-    pytest.fail(f"{start!r} was never printed:\n" + "\n".join(lines))
+        lines.append(line)
+        if ready in line:
+            return
+    pytest.fail("the server never became ready:\n" + "".join(lines))
 
 
-def wait_closed(*ports):
+def wait_closed(port):
     end = time.monotonic() + 20
-    while any(answers("127.0.0.1", port) for port in ports):
-        assert time.monotonic() < end, f"something still answers on {ports}"
+    while port_in_use("127.0.0.1", port):
+        assert time.monotonic() < end, f"something still answers on {port}"
         time.sleep(0.1)
 
 
-def test_bad_config_exits_without_starting(tmp_path, capsys):
-    assert start_server.main(["--yaml", str(tmp_path / "missing.yaml")]) == 1
-    assert "Config error: there is no config file" in capsys.readouterr().out
-    assert start_server.main(["--yaml", str(workflow_config(tmp_path, 7631, mcp={"http_host": "0.0.0.0"}))]) == 1
+def test_bad_config_exits_without_starting(tmp_path, capsys, port):
+    assert launcher.main(["--yaml", str(tmp_path / "missing.yaml")]) == 1
+    assert "Failed: there is no config file" in capsys.readouterr().out
+    assert launcher.main(["--yaml", str(workflow_config(tmp_path, port, mcp={"http_host": "0.0.0.0"}))]) == 1
     assert "no login" in capsys.readouterr().out
 
 
-def test_the_server_starts_and_stops(tmp_path):
-    process = launch(workflow_config(tmp_path, 7635))
-    read_until(process, "Workflow server ready at http://127.0.0.1:7635/mcp")
-    assert answers("127.0.0.1", 7635)
-    os.kill(process.pid, signal.CTRL_BREAK_EVENT if os.name == "nt" else signal.SIGTERM)
-    lines = process.stdout.read().split("\n")
-    assert [line for line in lines if line.startswith("Stopp")] == ["Stopping workflow server", "Stopped"]
-    assert process.wait(20) == 0
-    wait_closed(7635)
-    assert not (config_schema.working / "start_server_7635.json").exists()
+def test_the_server_starts_and_stops(tmp_path, port):
+    process = launch(workflow_config(tmp_path, port))
+    read_until_ready(process)
+    assert port_in_use("127.0.0.1", port)
+    process.send_signal(signal.CTRL_BREAK_EVENT if os.name == "nt" else signal.SIGTERM)
+    text = process.communicate(timeout=30)[0]
+    assert process.returncode == 0, text
+    wait_closed(port)
 
 
-def test_a_used_port_is_refused_and_its_owner_is_left_alone(tmp_path):
-    with socket.create_server(("127.0.0.1", 7638)):
-        process = launch(workflow_config(tmp_path, 7638))
+def test_stopping_closes_the_run_queue(tmp_path, port):
+    """A stop must unwind through serve, because that is where a running workflow puts its settings back."""
+    closed = tmp_path / "closed"
+    code = ("import sys; from pathlib import Path; from workflow_server import server; from startup_scripts import workflow_server as launcher\n"
+            "close = server.RunQueue.close\n"
+            f"server.RunQueue.close = lambda self: (close(self), Path({str(closed)!r}).touch())\n"
+            "sys.exit(launcher.main(sys.argv[1:]))")
+    group = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else {"start_new_session": True}
+    process = subprocess.Popen([sys.executable, "-u", "-c", code, "--yaml", str(workflow_config(tmp_path, port))], stdout=subprocess.PIPE,
+                               stderr=subprocess.STDOUT, text=True, **group)
+    read_until_ready(process)
+    process.send_signal(signal.CTRL_BREAK_EVENT if os.name == "nt" else signal.SIGTERM)
+    text = process.communicate(timeout=30)[0]
+    assert process.returncode == 0 and closed.exists(), text
+
+
+def test_a_used_port_is_refused_and_its_owner_is_left_alone(tmp_path, port):
+    with socket.create_server(("127.0.0.1", port)):
+        process = launch(workflow_config(tmp_path, port))
         text = process.communicate(timeout=30)[0]
-        assert process.returncode == 1
-        assert "port 7638, which workflow server needs, is already in use" in text and "Starting" not in text
-        assert answers("127.0.0.1", 7638)
+        assert process.returncode == 1 and f"port {port} is already in use" in text
+        assert port_in_use("127.0.0.1", port)
 
 
-def test_a_vanished_parent_stops_the_server(tmp_path):
+def test_a_vanished_parent_stops_the_server(tmp_path, port):
     parent = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
-    process = launch(workflow_config(tmp_path, 7644), "--parent-pid", str(parent.pid))
-    read_until(process, "Workflow server ready at")
-    for child in psutil.Process(parent.pid).children():
-        child.kill()
+    process = launch(workflow_config(tmp_path, port), "--parent-pid", str(parent.pid))
+    read_until_ready(process)
     parent.kill()
     parent.wait()
     process.communicate(timeout=30)
     assert process.returncode == 0
-    wait_closed(7644)
-
-
-def test_cleanup_stops_only_what_a_crashed_launcher_recorded():
-    config_schema.working.mkdir(parents=True, exist_ok=True)
-    state = config_schema.working / "start_server_7645.json"
-    ours, other = (subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], **own_group()) for _ in range(2))
-    try:
-        state.write_text(json.dumps({"launcher": identity(os.getpid()), "children": [identity(ours.pid)]}), encoding="utf-8")
-        with pytest.raises(RuntimeError, match="already running"):
-            clean_up("start_server_7645")
-        assert ours.poll() is None
-        state.write_text(json.dumps({"launcher": [os.getpid(), 0], "children": [identity(ours.pid), [other.pid, 0]]}), encoding="utf-8")
-        assert clean_up("start_server_7645") >= 1
-        assert ours.wait(10) is not None and other.poll() is None
-    finally:
-        state.unlink(missing_ok=True)
-        stop_tree(ours, 2)
-        stop_tree(other, 2)
+    wait_closed(port)
 
 
 @pytest.fixture
@@ -109,16 +109,8 @@ def qt():
     return widgets.QApplication.instance() or widgets.QApplication([])
 
 
-def pump(qt, done):
-    end = time.monotonic() + 40
-    while not done():
-        assert time.monotonic() < end, "the window did not get there in time"
-        qt.processEvents()
-        time.sleep(0.02)
-
-
-def test_mcp_window_edits_the_connected_servers(qt):
-    from startup_guis.start_server_window import ServerWindow
+def test_window_edits_the_connected_servers(qt):
+    from startup_guis.workflow_server import ServerWindow
     window = ServerWindow()
     assert window.validity.text() == "Config is valid"
     window.add_row("second_twin")
@@ -134,18 +126,22 @@ def test_mcp_window_edits_the_connected_servers(qt):
     window.table.setCurrentCell(row, 0)
     window.remove_row()
     assert "second_twin" not in window.raw["servers"]
-    window.fields["mcp.http_port"][1].setText("banana")
-    window.validate()
+    window.fields["mcp.http_port"].setText("banana")
     assert window.validity.text().startswith("Config error: mcp.http_port")
     window.close()
 
 
-def test_window_starts_the_server_and_closing_it_stops_it(qt, tmp_path):
-    from startup_guis.start_server_window import ServerWindow
-    window = ServerWindow(workflow_config(tmp_path, 7650))
+def test_window_starts_the_server_and_closing_it_stops_it(qt, tmp_path, port):
+    from startup_guis.workflow_server import ServerWindow
+    window = ServerWindow(workflow_config(tmp_path, port))
     window.start()
-    pump(qt, lambda: window.badge.text() == "running")
-    assert answers("127.0.0.1", 7650) and not window.start_button.isEnabled()
+    end = time.monotonic() + 40
+    while window.badge.text() != "running":
+        assert time.monotonic() < end, window.output.toPlainText()
+        qt.processEvents()
+        time.sleep(0.02)
+    assert port_in_use("127.0.0.1", port) and not window.start_button.isEnabled()
     window.close()
-    wait_closed(7650)
+    assert window.process.returncode == 0
+    wait_closed(port)
     assert not window.start_file.exists()

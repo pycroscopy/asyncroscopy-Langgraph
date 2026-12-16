@@ -15,7 +15,8 @@ from workflow_server import server as serving
 from workflow_server.library import Drafts, Library
 from workflow_server.settings import from_raw
 
-port = 8296
+with socket.create_server(("127.0.0.1", 0)) as free:  # two test runs at once must not share a port
+    port = free.getsockname()[1]
 quiet = from_raw({"search": {"url": "http://127.0.0.1:9", "model": "none"}})
 address = f"http://127.0.0.1:{port}/mcp"
 hidden_in_angstrom = {"endpoint_info", "action_space", "list_skills", "skills_for", "skill_text", "save_skill", "delete_skill", "switch_skill", "call_tool"}
