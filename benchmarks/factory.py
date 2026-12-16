@@ -1,4 +1,4 @@
-"""The seven-stage factory of OUTLINE.md section 10, for workflows a model writes.
+"""A seven-stage factory for workflows that a model writes.
 
 A candidate is a library workflow: the model may only wire roles, steps and saved workflows, and no generated Python runs.
 Gather -> Author -> Validate -> Export/evaluate (development seeds) -> Repair or freeze -> Holdout (once) -> Record.

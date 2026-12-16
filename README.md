@@ -14,6 +14,8 @@ A workflow without agents runs the same steps every time, without a language mod
 
 The library holds only workflows that have been proven: each passed a task's judge on every seed without an error. Agents write drafts, which use the proven workflows as parts, and a draft joins the library only when it proves itself. See [The library holds only proven workflows](#the-library-holds-only-proven-workflows).
 
+[OUTLINE.md](OUTLINE.md) says what each module does.
+
 ## Install
 
 ```
@@ -162,7 +164,7 @@ The folder has `scorer_output.json`, `skill.py`, `provenance.json`, `README.md` 
 
 ## Let a model write a task workflow
 
-`benchmarks/factory.py` runs the seven-stage factory of OUTLINE.md for a challenge task. A model writes a workflow through the library server, and the factory exports it. The organisers' scorer then checks the file on development seeds, and the factory sends the results of the best candidate back for the model to improve, up to 8 candidates. A candidate that passes every development seed is frozen and scored once on the holdout seeds 101–105. On 15 December the factory's tem_autofocus, written by Gemma 4 31B, passed all five holdout seeds; see `benchmarks/RESULTS.md`.
+`benchmarks/factory.py` runs a seven-stage factory for a challenge task. A model writes a workflow through the library server, and the factory exports it. The organisers' scorer then checks the file on development seeds, and the factory sends the results of the best candidate back for the model to improve, up to 8 candidates. A candidate that passes every development seed is frozen and scored once on the holdout seeds 101–105. On 15 December the factory's tem_autofocus, written by Gemma 4 31B, passed all five holdout seeds; see `benchmarks/RESULTS.md`.
 
 ## Notebooks
 
@@ -170,7 +172,7 @@ The folder has `scorer_output.json`, `skill.py`, `provenance.json`, `README.md` 
 
 Choose the model in the first code cell. Set `TWIN_AUTOSCRIPT` (default `127.0.0.1:7524`) and `MLM3_CHALLENGES` (default `../../MLM3_Challenges`) before you start Jupyter, or edit the same cell.
 
-Each task also has an MCP notebook, such as `01_tem_autofocus_mcp`. It runs the task's shipped workflow unchanged on each server in its list: AutoScript direct, EDMORE MCP and asyncroscopy MCP. It is not scored. It shows that a workflow does not depend on how the microscope is reached. A server that lacks a role the workflow needs is named with the missing roles, and the workflow does not start there.
+`compare_servers` runs one shipped workflow unchanged on each server in its list: AutoScript direct, EDMORE MCP and asyncroscopy MCP. Set `TASK` to choose the workflow. It is not scored. It shows that a workflow does not depend on how the microscope is reached. A server that lacks a role the workflow needs is named with the missing roles, and the workflow does not start there.
 
 ## Safety
 
