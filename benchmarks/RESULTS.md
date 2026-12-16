@@ -238,4 +238,3 @@ The notebooks found one more fault: a misspelt role hid every other problem in t
 - With the asyncroscopy digital twin: 8 roles work. It has no camera image, beam tilt, beam shift, intensity, magnification or aperture role, so the TEM skills do not run there.
 - With EDMORE's MCP server: no scan or spectrum role, because it returns only pictures and not raw counts.
 - Angstrom's own role and parser code accepted the server's real replies. The server was not tried inside the running app.
-- Hermes' own validators accepted the exported skill folder. The server was not tried inside a running Hermes.

@@ -18,61 +18,8 @@ from .proving import ChallengeJudge, prove, ship
 from .scope import Backend, plain
 from .search import Finder
 from .servers import Connected
-from .settings import Settings, default_port, read_settings, server_settings
+from .settings import Settings, read_settings, server_settings
 from .walk_workflow import RunStatus, TraceEntry
-
-hermes_head = """---
-name: microscope-skills
-description: Use for microscope tasks. Find, run and write workflows.
-version: 1.0.0
-metadata:
-  hermes:
-    tags: [microscope, tem, stem, automation, mcp]
----
-
-# Microscope workflows
-
-A library of tested microscope workflows, reached through the MCP server workflow_server. The tools act on a real or simulated microscope.
-
-## When to Use
-
-Use this for any task on the microscope: images, focus, alignment, maps, spectra. Do not write Python for the microscope.
-
-## Set up
-
-The person starts the server with `python -m workflow_server --config FILE serve`, and adds it to the Hermes config.yaml:
-
-```yaml
-mcp_servers:
-  workflow_server:
-    url: "{url}"
-    timeout: 150
-```
-
-Hermes puts mcp__workflow_server__ in front of each tool name, for example mcp__workflow_server__find_nodes. If these tools are missing, tell the person. Do not work around it.
-
-## Procedure
-
-1. find_nodes with the task finds the workflows that fit and whether this microscope can run them.
-2. view_workflow with the name gives the guide and the inputs.
-3. run_workflow with name and inputs starts it. If state is running, call workflow_status with the run_id until it ends.
-4. stop_workflow ends a run. list_runs shows the earlier ones.
-5. If no workflow fits, write one with find_nodes and draft_workflow, as the manual below says. Save it there, not with skill_manage: a microscope workflow must run without a language model.
-
-{policy}
-
-The manual below is also in view_workflow with name write_a_workflow.
-
-"""
-
-
-def write_hermes(folder: str | Path, url: str) -> Path:
-    target = Path(folder) / "microscope-skills" / "SKILL.md"
-    target.parent.mkdir(parents=True, exist_ok=True)
-    head = hermes_head.replace("{url}", url).replace("{policy}", server.policy)
-    target.write_text(head + authoring.manual.read_text(encoding="utf-8"), encoding="utf-8", newline="\n")
-    return target
-
 
 def key_values(pairs: list[str]) -> dict[str, Any]:
     given = {}
@@ -218,9 +165,6 @@ def parse(argv: Sequence[str] | None) -> argparse.Namespace:
         command.add_argument("--port", type=port_number, default=7524, help="the port of the TEM twin the scorer uses")
     verifying = commands.add_parser("verify-receipt", help="check a receipt against its own files; the exit code is 0 only when it checks out")
     verifying.add_argument("dir")
-    teaching = commands.add_parser("hermes", help="write a Hermes skill folder that teaches Hermes these tools")
-    teaching.add_argument("dir")
-    teaching.add_argument("--url", default=f"http://127.0.0.1:{default_port}/mcp")
     args = parser.parse_args(argv)
     if bool(getattr(args, "backend", "")) != bool(getattr(args, "address", "")):
         parser.error("--backend and --address go together")
@@ -230,9 +174,6 @@ def parse(argv: Sequence[str] | None) -> argparse.Namespace:
 
 
 def act(args: argparse.Namespace) -> int:
-    if args.command == "hermes":
-        print(write_hermes(args.dir, args.url))
-        return 0
     if args.command == "verify-receipt":
         problems = run_receipts.verify(args.dir)
         print("\n".join(problems) or f"{args.dir} checks out")

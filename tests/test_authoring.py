@@ -234,14 +234,6 @@ def test_the_command_line(tmp_path, sweep, scope, monkeypatch, capsys):
     assert "no login" in call("--config", str(config), "serve")[1].err
 
 
-def test_the_hermes_folder(tmp_path, capsys):
-    assert main(["hermes", str(tmp_path)]) == 0
-    text = (tmp_path / "microscope-skills" / "SKILL.md").read_text(encoding="utf-8")
-    assert text.startswith("---\nname: microscope-skills\n") and "{url}" not in text and "Loop example" in text
-    description = re.search(r"^description: (.*)$", text, re.M)[1]
-    assert len(description) <= 60 and "mcp__workflow_server__find_nodes" in text
-
-
 def guarded(sweep, ok):
     sweep["nodes"]["guard"] = {"step": "check", "with": {"ok": ok, "message": "the best focus is out of range"}}
     sweep["edges"][-2:] = [["best", "guard"], ["guard", "settle"], ["settle", "end"]]
