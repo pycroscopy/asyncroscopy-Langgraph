@@ -230,3 +230,30 @@ def test_a_pass_with_a_skill_error_is_not_clean() -> None:
         {"ok": False, "error": None},
     ]
     assert clean_rate(runs) == pytest.approx(1 / 3) and clean_rate([]) == 0.0
+
+
+def test_reading_a_stem_setting_to_put_back_leaves_the_mode_alone(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The run reads beam.place and optics.fov before its first node; that read must not leave a TEM workflow in STEM mode."""
+    install(monkeypatch)
+    library, microscope = workbench(), FakeMicroscope(7)
+    library.create(
+        {
+            "name": "focus_only",
+            "description": "Sets the focus.",
+            "restore": ["beam.place", "optics.fov"],
+            "nodes": {"focus": {"act": "optics.focus", "with": {"defocus_m": 1e-6}}},
+            "edges": [["start", "focus"], ["focus", "end"]],
+        }
+    )
+    record = library.workflow("focus_only").run(DirectScope(microscope))
+    assert record["status"] == "done", record["error"]
+    mode = "OpticalMode.TEM"
+    for entry in microscope.log:
+        if entry[:2] == ("set", "optics.optical_mode"):
+            mode = entry[2]
+        if entry[:2] == ("set", "optics.focusing.tem.defocus") and entry[2] == 1e-6:
+            assert mode == "OpticalMode.TEM", "the focus was set in STEM mode"
+            break
+    else:
+        pytest.fail("the focus was never set")
+    library.close()

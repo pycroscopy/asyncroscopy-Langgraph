@@ -5,7 +5,7 @@ Workflow hash: 90626c4dccd13065fe5881829a357ebe64bd6b7f82b9969df6c005fa1e78b85f
 workflow_server/roles.py: 9418844f53bc18df0b04603e4757903d4effa86e142bbdf962b933f62fd55a68
 workflow_server/expressions.py: 70037c8cf678e5404df89c094f09de3225b71eb89b954520690c9181c142a97b
 workflow_server/steps.py: e5981431947a4d7125039c4c19c648a03c71693ab9ff6ce1d94d90b0cd665acf
-workflow_server/scope.py: 283aa0cd8f7806efc79438803a6d50273612bab136a943ac9387aa1b187a9042
+workflow_server/scope.py: 3e9c2542c5c55db55103193cd3d91ce00a475357511624573fad15ef4ea207c2
 workflow_server/walk_workflow.py: 9b984fd85efb846412f6cbcb38a2930d0210a3962d99e8dfa07628033162da5b
 workflow_server/challenge.py: 15a2f80b99485d28ab06187a4e9abfeea8949212cc7d91a4ff7872895a563e88
 """
@@ -2094,9 +2094,16 @@ class DirectScope(Scope):
         if role == "optics.magnification":
             return {"magnification": float(optics.magnification.value.nominal)}
         if role in ("optics.fov", "beam.place"):
+            # STEM-only; a read for restore must not leave a TEM run in STEM
+            was = self.mode()
             self.enter("stem")
-        if role == "optics.fov":
-            return {"fov_m": float(optics.scan_field_of_view)}
+            try:
+                if role == "optics.fov":
+                    return {"fov_m": float(optics.scan_field_of_view)}
+                p = optics.paused_scan_beam_position
+                return {"x": float(p.x), "y": float(p.y)}
+            finally:
+                self.enter(was)
         if role == "optics.intensity":
             return {"intensity": float(optics.intensity)}
         if role == "optics.beam_tilt":
@@ -2115,9 +2122,6 @@ class DirectScope(Scope):
                 name: None if value is None else float(value)
                 for name, value in (("x_m", p.x), ("y_m", p.y), ("z_m", p.z), ("a_rad", p.a), ("b_rad", p.b))
             }
-        if role == "beam.place":
-            p = optics.paused_scan_beam_position
-            return {"x": float(p.x), "y": float(p.y)}
         if role == "beam.blank":
             return {"blanked": bool(optics.blanker.is_beam_blanked)}
         raise MissingRole(role)

@@ -292,9 +292,16 @@ class DirectScope(Scope):
         if role == "optics.magnification":
             return {"magnification": float(optics.magnification.value.nominal)}
         if role in ("optics.fov", "beam.place"):
+            # STEM-only; a read for restore must not leave a TEM run in STEM
+            was = self.mode()
             self.enter("stem")
-        if role == "optics.fov":
-            return {"fov_m": float(optics.scan_field_of_view)}
+            try:
+                if role == "optics.fov":
+                    return {"fov_m": float(optics.scan_field_of_view)}
+                p = optics.paused_scan_beam_position
+                return {"x": float(p.x), "y": float(p.y)}
+            finally:
+                self.enter(was)
         if role == "optics.intensity":
             return {"intensity": float(optics.intensity)}
         if role == "optics.beam_tilt":
@@ -313,9 +320,6 @@ class DirectScope(Scope):
                 name: None if value is None else float(value)
                 for name, value in (("x_m", p.x), ("y_m", p.y), ("z_m", p.z), ("a_rad", p.a), ("b_rad", p.b))
             }
-        if role == "beam.place":
-            p = optics.paused_scan_beam_position
-            return {"x": float(p.x), "y": float(p.y)}
         if role == "beam.blank":
             return {"blanked": bool(optics.blanker.is_beam_blanked)}
         raise MissingRole(role)
