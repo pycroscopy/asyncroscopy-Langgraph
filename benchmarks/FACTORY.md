@@ -51,6 +51,20 @@ The same loop ran on commit 84b1629, with gpt-4.1-mini, 3 trials per task and up
 
 Every one of the 60 drafts was saved. 41 failed on the twin with an error, and 19 ran but missed the limit.
 
+### The factory with the shipped library
+
+The challenge lets the factory use what it already has. With `--library`, each trial starts from the shipped workflows. The model gets the same plain request and no other help. This ran on commit d61a631 with gpt-4.1-mini, 3 trials per task and up to 4 drafts per trial, each task on a fresh twin. The log is `benchmarks/logs/library_d61a631.jsonl`.
+
+| Task | Trials | Proven | Iterations | LLM calls | Tokens in / out | Twin time, all trials | Wall time per trial |
+|---|---|---|---|---|---|---|---|
+| tem_autofocus | 3 | 3 | 3 | 16 | 68k / 4k | 262 s | 117 s |
+| eucentric_height | 3 | 3 | 3 | 20 | 99k / 2k | 152 s | 72 s |
+| center_c2_aperture | 3 | 3 | 3 | 15 | 57k / 1k | 210 s | 83 s |
+| find_particles | 3 | 1 | 10 | 73 | 286k / 15k | 339 s | 223 s |
+| raster_count | 3 | 3 | 3 | 14 | 48k / 2k | 214 s | 87 s |
+
+13 of 15 trials proved. Every proven trial but one passed on its first draft. The model wrapped a library workflow, or built its own graph around library parts: one autofocus draft wired `measure_defocus` and `optics.focus` itself and ended 0.4 nm from focus. Two general fixes came from a first run, which proved 3 of 5. A draft that passes an input on to a library workflow now takes that workflow's default for it (b94159e). A "no output yet" error keeps its own words (5f8ef11). The two find_particles misses were the model's own choices: an input the scorer never gives, and a search square too wide for the scan size.
+
 ## What was hard
 
 - **Wiring.** Most early drafts failed on mistakes that a check can catch before any twin time. We moved those checks into the draft check. They are general, and none names a task. The share of drafts that crashed did not fall (65 of 100 before, 69 of 100 after), because the crashes moved to later mistakes. Of those later mistakes, 11 had a pattern a check can catch, text inside a list. Commit 44301da now refuses it.
@@ -60,4 +74,4 @@ Every one of the 60 drafts was saved. 41 failed on the twin with an error, and 1
 
 ## What the numbers show
 
-The architecture runs and checks workflows well: tested workflows pass every seed, and a draft that cannot run is refused with a reason. It does not yet let a small model find a measurement method from nothing. The factory works when the library already holds a method to copy or improve. That is why the Spectra 300 runs use proven workflows only.
+The architecture runs and checks workflows well: tested workflows pass every seed, and a draft that cannot run is refused with a reason. It does not yet let a small model find a measurement method from nothing. The factory works when the library already holds a method to copy or improve. With the shipped library, the same factory proves 13 of 15 trials. That is why the Spectra 300 runs use proven workflows only.
