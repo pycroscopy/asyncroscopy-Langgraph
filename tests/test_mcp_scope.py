@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 import tifffile
 from fastmcp import FastMCP
-from fastmcp.tools import ToolResult
+from fastmcp.tools import Tool, ToolResult
 
 from workflow_server.call_mcp_server import Link
 from workflow_server.edmore_scope import EdmoreScope, open_scope
@@ -742,7 +742,7 @@ def test_intensity_and_magnification_are_set_and_read_back_through_get_parameter
     assert scope.read("optics.intensity") == {"intensity": 0.6}
     assert scope.read("optics.magnification") == {"magnification": 46000.0}
     assert "acquire.diffraction" not in scope.available()
-    assert "size and exposure" in scope.missing["acquire.diffraction"]
+    assert "camera length" in scope.missing["acquire.diffraction"]
     optics["optical_mode"] = "Stem"
     with pytest.raises(ScopeError, match="does not report intensity"):
         scope.read("optics.intensity")
@@ -860,3 +860,87 @@ def test_a_scan_of_fixed_size_is_offered_at_that_size_only(reach, monkeypatch):
     got = scope.act("acquire.scan", size=64, fov_m=1.28e-7)
     assert np.array_equal(got["image"], counts) and got["pixel_m"] == pytest.approx(2e-9)
     assert "region" not in server.state["did"]
+
+
+def two_microscopes():
+    """An asyncroscopy server as pycroscopy/asyncroscopy#197 makes it: two microscopes, a scan for each and one camera.
+    Tools of one class on two devices get the device in their name, so only the metadata says what each tool is."""
+    server = FastMCP("asyncroscopy")
+    state = {
+        "twin/scan": 512,
+        "spectra/scan": 512,
+        "camera": {"imsize": 512, "exposure_time": 0.1},
+        "did": [],
+    }
+
+    def offer(device, kind, command, work, name="", used_by=()):
+        meta = {"device": device, "device_class": kind, "command": command, "used_by": list(used_by)}
+        server.add_tool(
+            Tool.from_function(work, name=name or f"{kind}_{command}", meta={"asyncroscopy": meta})
+        )
+
+    for device, kind in (("lab/twin/1", "DigitalTwin"), ("lab/spectra/1", "ThermoMicroscope")):
+        offer(device, kind, "set_defocus", lambda value: None)
+        offer(device, kind, "acquire_camera_image", lambda: state["did"].append("photo") or "camera_1.h5")
+        offer(
+            device,
+            kind,
+            "get_parameters",
+            lambda device=device: {
+                "camera": state["camera"],
+                "scan": {"imsize": state[f"{device.split('/')[1]}/scan"]},
+            },
+        )
+    for which in ("twin", "spectra"):
+
+        def size(value: int, which=which):
+            state[f"{which}/scan"] = value
+
+        offer(f"lab/scan/{which}", "SCAN", "set_imsize", size, f"SCAN_{which}_set_imsize", [f"lab/{which}/1"])
+
+    def camera(key):
+        def work(value: float):
+            state["did"].append(key)
+            if not state.get("stuck"):
+                state["camera"][key] = value
+
+        return work
+
+    used = ["lab/twin/1", "lab/spectra/1"]
+    offer("lab/camera/1", "CAMERA", "set_imsize", camera("imsize"), used_by=used)
+    offer("lab/camera/1", "CAMERA", "set_exposure_time", camera("exposure_time"), used_by=used)
+
+    @server.tool
+    def endpoint_info() -> dict:
+        return {"urls": {"tiled": "http://127.0.0.1:1"}}
+
+    server.state = state
+    return server
+
+
+def test_tool_metadata_names_the_microscope_and_its_own_scan(reach):
+    server = two_microscopes()
+    with pytest.raises(ScopeError, match="more than one device here could be the microscope"):
+        reach(server)
+    scope = reach(server, device="ThermoMicroscope")
+    assert scope.device == "lab/spectra/1"
+    assert scope.commands["set_imsize"] == "SCAN_spectra_set_imsize"
+    assert scope.camera == {
+        "set_imsize": "CAMERA_set_imsize",
+        "set_exposure_time": "CAMERA_set_exposure_time",
+    }
+    with pytest.raises(ScopeError, match="no microscope called Talos"):
+        reach(server, device="Talos")
+
+
+def test_a_camera_image_is_taken_at_the_size_and_exposure_read_back(reach):
+    server = two_microscopes()
+    scope = reach(server, device="lab/twin/1")
+    assert "acquire.image" in scope.available()
+    got = scope.act("acquire.image", size=64, exposure_s=0.5)
+    assert np.array_equal(got["image"], counts) and got["pixel_m"] == pytest.approx(2e-9)
+    assert server.state["did"] == ["imsize", "exposure_time", "photo"]
+    server.state["stuck"] = True  # a camera that keeps its old size
+    with pytest.raises(ScopeError, match="nothing was acquired"):
+        scope.act("acquire.image", size=128, exposure_s=0.5)
+    assert server.state["did"].count("photo") == 1

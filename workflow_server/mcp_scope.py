@@ -50,7 +50,7 @@ SETTINGS = {
     "dwell_time": Setting("set_dwell_time", "get_dwell_time", {"dwell_s": "s"}),
     "eds_exposure_time": Setting("set_eds_exposure_time", "get_eds_exposure_time", {"exposure_s": "s"}),
 }
-# The scan and EDS settings can be on a device of their own, beside the microscope.
+# The scan, camera and EDS settings can be on a device of their own, beside the microscope.
 SHARED_COMMANDS = {
     "set_imsize",
     "get_imsize",
@@ -59,7 +59,10 @@ SHARED_COMMANDS = {
     "set_scan_region",
     "set_eds_exposure_time",
     "get_eds_exposure_time",
+    "set_exposure_time",
 }
+# what acquire.image sets on the camera first; get_parameters reports both under "camera"
+CAMERA_COMMANDS = ("set_imsize", "set_exposure_time")
 OTHER_COMMANDS = {
     "place_beam",
     "blank_beam",
@@ -192,7 +195,9 @@ class McpScope(Scope):
 
     def command(self, command: str, *values: Any, acts: bool = False, seconds: float = 0.0) -> Any:
         """Call the tool for a command, such as set_defocus, with its arguments in the tool's own order."""
-        tool = self.commands[command]
+        return self._call_in_order(self.commands[command], *values, acts=acts, seconds=seconds)
+
+    def _call_in_order(self, tool: str, *values: Any, acts: bool = False, seconds: float = 0.0) -> Any:
         names = self.offered[tool].input_schema.get("properties") or {}
         return self.call(tool, dict(zip(names, values)), acts, seconds)
 
@@ -202,30 +207,62 @@ class McpScope(Scope):
             return {}
         return {action["tool"]: action for action in self.call("action_space")["actions"]}
 
+    def _origins(self, tool: str) -> list[tuple[str, str]]:
+        """The command and device of a tool. asyncroscopy says both in the tool's metadata; else the tool's name holds
+        them, as in DigitalTwin_set_defocus. The metadata also gives the device's class and the microscopes using it."""
+        told = (getattr(self.offered[tool], "meta", None) or {}).get("asyncroscopy")
+        if isinstance(told, dict) and told.get("command") and told.get("device"):
+            device = str(told["device"])
+            self.classes[device] = str(told.get("device_class") or device)
+            self.users[device] = {str(user) for user in told.get("used_by") or ()}
+            return [(told["command"], device)] if told["command"] in COMMANDS else []
+        return [
+            (command, tool.removesuffix(f"_{command}"))
+            for command in COMMANDS
+            if tool.endswith(f"_{command}")
+        ]
+
     def _find_commands(self) -> dict[str, str]:
-        """The tool for each command. A tool is named after its device and command, as in DigitalTwin_set_defocus."""
+        """The tool for each command on the microscope, and on the devices beside it, such as the scan."""
+        self.classes: dict[str, str] = {}  # device -> its class, when the server says
+        self.users: dict[str, set[str]] = {}  # device -> the microscopes that use it, when the server says
         found: dict[str, dict[str, str]] = {}  # command -> device -> tool
         for tool in self.offered:
             if self.published.get(tool, {}).get("unsupported"):
                 continue
-            for command in COMMANDS:
-                if tool.endswith(f"_{command}"):
-                    found.setdefault(command, {})[tool.removesuffix(f"_{command}")] = tool
+            for command, device in self._origins(tool):
+                found.setdefault(command, {})[device] = tool
         self.device = self._choose_device(found)
         commands = {}
         for command, tools in found.items():
-            if command in SHARED_COMMANDS and len(tools) == 1:
-                commands[command] = next(iter(tools.values()))
-            elif self.device in tools:
+            if self.device in tools:
                 commands[command] = tools[self.device]
-            elif command == "set_imsize":  # the camera can have one too
-                scans = [tool for device, tool in tools.items() if device.lower().endswith("scan")]
-                if len(scans) == 1:
-                    commands[command] = scans[0]
+            elif command in SHARED_COMMANDS:  # the camera can have set_imsize too
+                beside = self._beside(tools, "scan" if command == "set_imsize" else "")
+                if beside:
+                    commands[command] = beside
+        self.camera = {
+            command: tool
+            for command in CAMERA_COMMANDS
+            if (tool := self._beside(found.get(command, {}), "camera"))
+        }
         return commands
 
+    def _beside(self, tools: dict[str, str], kind: str) -> str | None:
+        """The tool of the one device beside the microscope that has it, of a kind such as scan when one is named.
+        When the server says which microscopes use each device, only this microscope's devices count."""
+        of_kind = {
+            device: tool
+            for device, tool in tools.items()
+            if self.classes.get(device, device).lower().endswith(kind)
+        }
+        used = {device: tool for device, tool in of_kind.items() if self.device in self.users.get(device, ())}
+        left = list((used or of_kind).values())
+        return left[0] if len(left) == 1 else None
+
     def _choose_device(self, found: dict[str, dict[str, str]]) -> str | None:
-        """The device that is the microscope: the one asked for, or the only one with a command that acts."""
+        """The device that is the microscope: the one asked for, by name or class, or the only one with a command
+        that acts."""
         acting = [
             command for command in found if command not in SHARED_COMMANDS and not command.startswith("get_")
         ]
@@ -234,11 +271,19 @@ class McpScope(Scope):
             raise ScopeError(
                 f"more than one device here could be the microscope: {', '.join(devices)}; choose one with device="
             )
-        if self.device is not None and self.device not in devices:
+        if self.device is None:
+            return next(iter(devices), None)
+        named = [
+            device
+            for device in devices
+            if self.device.lower() in (device.lower(), self.classes.get(device, "").lower())
+        ]
+        if len(named) != 1:
+            why = "more than one" if named else "no"
             raise ScopeError(
-                f"this server has no microscope called {self.device}; it has {', '.join(devices) or 'none'}"
+                f"this server has {why} microscope called {self.device}; it has {', '.join(devices) or 'none'}"
             )
-        return self.device or next(iter(devices), None)
+        return named[0]
 
     def _find_data(self, timeout: float) -> TiledData | None:
         address = (self.link.about.get("urls") or {}).get("tiled")
@@ -278,16 +323,22 @@ class McpScope(Scope):
             self.reads["beam.blank"] = lambda: {"blanked": bool(self.command("get_parameters")[blanker])}
 
     def _map_acquisitions(self) -> None:
-        """Offer the scan and the spectrum. The camera roles stay missing, because no tool sets the camera's size and exposure."""
-        for role, command in (
-            ("acquire.image", "acquire_camera_image"),
-            ("acquire.diffraction", "acquire_diffraction_image"),
-        ):
-            self.missing[role] = (
-                "the server has no tool that sets the camera's size and exposure"
-                if command in self.commands
-                else f"the server has no {command}"
+        """Offer the scan, the spectrum and the camera image. Diffraction stays missing: no tool sets the camera length."""
+        self.missing["acquire.diffraction"] = (
+            "the server has no tool that sets the camera length"
+            if "acquire_diffraction_image" in self.commands
+            else "the server has no acquire_diffraction_image"
+        )
+        if "acquire_camera_image" not in self.commands:
+            self.missing["acquire.image"] = "the server has no acquire_camera_image"
+        elif len(self.camera) < len(CAMERA_COMMANDS):
+            self.missing["acquire.image"] = "the server has no tool that sets the camera's size and exposure"
+        elif not isinstance(self._parameters().get("camera"), dict):
+            self.missing["acquire.image"] = (
+                "get_parameters does not report the camera's size and exposure, so they cannot be checked"
             )
+        elif self.data:
+            self.acts["acquire.image"] = self._photograph
         if not self.data:
             for role in ("acquire.scan", "acquire.spectrum", "acquire.image"):
                 self.missing[role] = (
@@ -497,6 +548,36 @@ class McpScope(Scope):
                 f"this server scans {fixed} x {fixed} pixels and has no tool to change that; ask for size {fixed}"
             )
         return fixed
+
+    def _photograph(self, size: int, exposure_s: float) -> Values:
+        """Take a camera image. The camera device keeps the size and exposure; acquire_camera_image takes none."""
+        self._call_in_order(self.camera["set_imsize"], size, acts=True)
+        self._call_in_order(self.camera["set_exposure_time"], exposure_s, acts=True)
+        camera = self._parameters().get("camera") or {}
+        try:
+            matches = camera["imsize"] == size and math.isclose(
+                camera["exposure_time"], exposure_s, rel_tol=1e-3
+            )
+        except (KeyError, TypeError):
+            matches = False
+        if not matches:
+            raise ScopeError(
+                f"asked the camera for {size} px and {exposure_s:g} s, but get_parameters reports {camera}; "
+                "nothing was acquired"
+            )
+        key = self.command("acquire_camera_image", acts=True, seconds=2 * exposure_s)
+        image, facts = self.data.read(key)
+        if image.shape[:2] != (size, size):
+            raise ScopeError(
+                f"asked for {size} x {size} pixels, but {key} has {' x '.join(map(str, image.shape))}"
+            )
+        if (
+            "pixel_size_m" not in facts
+        ):  # a ThermoFisher image keeps its metadata under XML leaf names, such as X
+            raise ScopeError(
+                f"the camera image {key} does not say its pixel_size_m; its metadata holds {', '.join(sorted(facts))}"
+            )
+        return {"image": image, "pixel_m": self._fact(key, facts, "pixel_size_m"), "key": key}
 
     def _spectrum(self, exposure_s: float, detector: str | None) -> Values:
         detector = (detector or "eds").lower()

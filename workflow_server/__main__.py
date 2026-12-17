@@ -10,7 +10,7 @@ from pathlib import Path
 from types import FrameType
 from typing import Any, Callable, Sequence
 
-from . import authoring, event_log, run_receipts, server
+from . import authoring, device_matrix, event_log, run_receipts, server
 from .agents import Model
 from .challenge import Task
 from .export import export, score, skill_path
@@ -107,6 +107,19 @@ def export_skills(desk: Desk) -> int:
         print(
             f"{file}  workflow {report.workflow} {report.workflow_hash[:12]}  file {report.export_hash[:12]}"
         )
+    return 0
+
+
+def device_table(desk: Desk) -> int:
+    surveys = [device_matrix.survey(config) for config in desk.args.configs]
+    out = Path(desk.args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    made = device_matrix.table(surveys)
+    (out / "devices.md").write_text(made, encoding="utf-8")
+    (out / "devices.json").write_text(
+        json.dumps(device_matrix.as_json(surveys), indent=1, default=str) + "\n", encoding="utf-8"
+    )
+    print(made)
     return 0
 
 
@@ -314,6 +327,14 @@ def add_commands(parser: argparse.ArgumentParser) -> None:
         "check a receipt against its own files; the exit code is 0 only when it checks out",
     )
     verify.add_argument("dir")
+
+    devices = command(
+        "devices",
+        device_table,
+        "connect to the microscope of each config and show which workflows each can run, and their last runs",
+    )
+    devices.add_argument("configs", nargs="+", help="one config file per microscope")
+    devices.add_argument("--out", default="outputs/devices", help="folder for devices.md and devices.json")
 
 
 def add_server_options(*commands: argparse.ArgumentParser) -> None:
