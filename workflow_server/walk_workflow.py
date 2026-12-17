@@ -159,6 +159,13 @@ def is_setting(value: Any) -> bool:
     )
 
 
+def said_plainly(problem: Exception) -> str:
+    """The error in words a model can act on. A KeyError on its own says only the missing key."""
+    if isinstance(problem, KeyError) and problem.args:
+        return f"an object it was given has no key {problem.args[0]!r}; read the outputs of the node that made it"
+    return str(problem)
+
+
 class Runner:
     """One run. Subclasses change ports and nested to support more kinds of node."""
 
@@ -197,9 +204,10 @@ class Runner:
             entry["error"] = str(problem)
             raise
         except Exception as problem:
-            entry["error"] = str(problem)
+            said = said_plainly(problem)
+            entry["error"] = said
             raise ScopeError(
-                str(problem) if str(problem).startswith("node ") else f"node {entry['node']}: {problem}"
+                said if said.startswith("node ") else f"node {entry['node']}: {said}"
             ) from problem
         finally:
             entry["seconds"] = round(time.perf_counter() - started, 3)

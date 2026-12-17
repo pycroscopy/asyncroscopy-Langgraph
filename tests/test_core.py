@@ -356,3 +356,9 @@ def test_a_list_too_short_for_its_step_is_refused_when_drafted():
         [["start", "here"], ["here", "zero"], ["zero", "end"]],
     )
     assert any("settings holds 2 items; it needs 3 or more" in p for p in problems), problems
+
+
+def test_a_missing_key_in_a_step_says_what_is_missing():
+    from workflow_server.walk_workflow import said_plainly
+
+    assert said_plainly(KeyError("stage_m")).startswith("an object it was given has no key 'stage_m'")

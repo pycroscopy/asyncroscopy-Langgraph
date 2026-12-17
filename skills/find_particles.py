@@ -6,7 +6,7 @@ workflow_server/roles.py: 7e2e94c2d8018f1e8d4ef99eab68cec3024fe033695faa0f3bee2d
 workflow_server/expressions.py: 70037c8cf678e5404df89c094f09de3225b71eb89b954520690c9181c142a97b
 workflow_server/steps.py: 1558555e4e07b6d7bdde4c9d4b85e5fc5b0314eefce09624dc273b140698ad63
 workflow_server/scope.py: 9e705c8dc1415952564a549f5679f74343cd4bf42862449eefb0c5ea39029d4a
-workflow_server/walk_workflow.py: f666025e335b2ba8d7c9c99c798a3e97cd9511f6fa11743ede8a89d19af0d377
+workflow_server/walk_workflow.py: 2b959a63c370be485af13e8cded5b7d9acc4654ce7b661bdaf668d7d630d9778
 workflow_server/particle_survey.py: eb3b424a3de0ec4140babad355898bdbc363fa67673bbece3755a79c98f8e364
 workflow_server/tem_camera.py: 9271674586e38941db37b2e1b45316f31d5523f763e05e2ac4ab8e86bee8bdaf
 workflow_server/particle_scope.py: 0aefee8956ab59b87e11a59977fbd965552b42f297250710289069fb7d5e522c
@@ -2328,6 +2328,13 @@ def is_setting(value: Any) -> bool:
     )
 
 
+def said_plainly(problem: Exception) -> str:
+    """The error in words a model can act on. A KeyError on its own says only the missing key."""
+    if isinstance(problem, KeyError) and problem.args:
+        return f"an object it was given has no key {problem.args[0]!r}; read the outputs of the node that made it"
+    return str(problem)
+
+
 class Runner:
     """One run. Subclasses change ports and nested to support more kinds of node."""
 
@@ -2366,9 +2373,10 @@ class Runner:
             entry["error"] = str(problem)
             raise
         except Exception as problem:
-            entry["error"] = str(problem)
+            said = said_plainly(problem)
+            entry["error"] = said
             raise ScopeError(
-                str(problem) if str(problem).startswith("node ") else f"node {entry['node']}: {problem}"
+                said if said.startswith("node ") else f"node {entry['node']}: {said}"
             ) from problem
         finally:
             entry["seconds"] = round(time.perf_counter() - started, 3)
