@@ -10,13 +10,13 @@ import tifffile
 from fastmcp import FastMCP
 from fastmcp.tools import Tool, ToolResult
 
-from workflow_server.call_mcp_server import Link
-from workflow_server.edmore_scope import EdmoreScope, open_scope
-from workflow_server.graph import Workflow
-from workflow_server.mcp_scope import McpScope
-from workflow_server.roles import MissingRole, ScopeError
-from workflow_server.scope import connect
-from workflow_server.tiled_data import TiledData
+from workflow_server.core.roles import MissingRole, ScopeError
+from workflow_server.core.scope import connect
+from workflow_server.graph.graph import Workflow
+from workflow_server.microscopes.call_mcp_server import Link
+from workflow_server.microscopes.edmore_scope import EdmoreScope, open_scope
+from workflow_server.microscopes.mcp_scope import McpScope
+from workflow_server.microscopes.tiled_data import TiledData
 
 counts = np.arange(64 * 64, dtype="<u2").reshape(64, 64)
 command_roles = {
@@ -423,7 +423,7 @@ def test_a_tool_the_server_calls_unsupported_is_not_used(reach):
 
 
 def test_edmores_own_tools_are_absolute_and_si_here(reach, monkeypatch):
-    monkeypatch.setattr("workflow_server.mcp_scope.is_loopback", lambda host: True)
+    monkeypatch.setattr("workflow_server.microscopes.mcp_scope.is_loopback", lambda host: True)
     server = edmore()
     scope = reach(server, EdmoreScope)
     wanted = {
@@ -465,7 +465,7 @@ def test_a_visit_to_stem_is_undone(reach):
 
 
 def test_edmore_changes_between_tem_and_stem_both_ways(reach, monkeypatch):
-    monkeypatch.setattr("workflow_server.mcp_scope.is_loopback", lambda host: True)
+    monkeypatch.setattr("workflow_server.microscopes.mcp_scope.is_loopback", lambda host: True)
     server = edmore()
     scope = reach(server, EdmoreScope)
     scope.act("optics.intensity", intensity=0.6)
@@ -947,7 +947,7 @@ def test_a_camera_image_is_taken_at_the_size_and_exposure_read_back(reach):
 
 
 def test_the_particle_twin_allows_only_scans_and_field_changes():
-    from workflow_server.particle_mcp import ScanTrial, TwinScan
+    from workflow_server.microscopes.particle_mcp import ScanTrial, TwinScan
 
     scope = TwinScan(asyncroscopy(devices=("DigitalTwinParticles",)))
     try:

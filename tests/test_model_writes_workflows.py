@@ -5,8 +5,8 @@ import httpx2
 from conftest import BenchScope
 
 from workflow_server import server as serving
-from workflow_server.model_writes_workflows import Author, broken
-from workflow_server.roles import ScopeError
+from workflow_server.authoring.model_writes_workflows import Author, broken
+from workflow_server.core.roles import ScopeError
 from workflow_server.settings import AgentSettings, from_raw
 
 quiet = from_raw({"search": {"url": "http://127.0.0.1:9", "model": "none"}})

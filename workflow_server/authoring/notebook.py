@@ -10,9 +10,9 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .challenge import Task
-from .export import assemble
-from .library import Library, Verdict
+from ..export.challenge import Task
+from ..export.export import assemble
+from ..library.library import Library, Verdict
 from .proving import limits, miss
 
 GUIDANCE = {

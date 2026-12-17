@@ -4,11 +4,11 @@ import json
 from contextlib import closing
 from dataclasses import dataclass
 
-from .challenge import find_particles_inputs, find_particles_result
-from .graph import why_not
+from ..authoring.notebook import Trial
+from ..core.roles import ScopeError
+from ..export.challenge import find_particles_inputs, find_particles_result
+from ..graph.graph import why_not
 from .mcp_scope import McpScope
-from .notebook import Trial
-from .roles import ScopeError
 
 
 class TwinScan(McpScope):

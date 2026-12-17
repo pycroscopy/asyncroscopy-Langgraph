@@ -1,9 +1,9 @@
 import numpy as np
 import pytest
 
-from workflow_server.library import Drafts, Library, Verdict
-from workflow_server.roles import roles
-from workflow_server.scope import Scope
+from workflow_server.core.roles import roles
+from workflow_server.core.scope import Scope
+from workflow_server.library.library import Drafts, Library, Verdict
 
 
 class BenchScope(Scope):

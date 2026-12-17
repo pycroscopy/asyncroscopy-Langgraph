@@ -3,10 +3,10 @@ import json
 import pytest
 from conftest import clean, workbench
 
-from workflow_server import authoring
-from workflow_server import library as library_module
-from workflow_server.library import Drafts, Library, Verdict
-from workflow_server.proving import Outcome, improve, miss, prove
+from workflow_server.authoring import authoring
+from workflow_server.authoring.proving import Outcome, improve, miss, prove
+from workflow_server.library import library as library_module
+from workflow_server.library.library import Drafts, Library, Verdict
 
 
 class Judge:
@@ -172,7 +172,7 @@ def test_cards_say_what_is_proven_and_search_shows_failed_tries(drafts):
 
 
 def authoring_finder(book):
-    from workflow_server.search import Finder
+    from workflow_server.library.search import Finder
     from workflow_server.settings import SearchSettings
 
     return Finder(book, SearchSettings(model=""))

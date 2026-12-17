@@ -7,14 +7,14 @@ import threading
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
+    from ..settings import SearchSettings
     from .library import Library
-    from .settings import SearchSettings
 
 import httpx2
 import numpy as np
 
-from . import event_log
-from .event_log import Event
+from ..utils import event_log
+from ..utils.event_log import Event
 
 common = set(
     "a an and any are as at be by can do does for from get give has have how i if in into is it its make me my of on one or so some than that the "

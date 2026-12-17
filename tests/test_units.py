@@ -1,10 +1,10 @@
 import pytest
 
-from workflow_server import authoring
-from workflow_server.library import Library
-from workflow_server.search import Finder
+from workflow_server.authoring import authoring
+from workflow_server.library.library import Library
+from workflow_server.library.search import Finder
+from workflow_server.library.units import fill, fit
 from workflow_server.settings import SearchSettings
-from workflow_server.units import fill, fit
 
 BOX = ["x_m", "y_m", "width_m", "height_m"]
 SIZES = ["smallest_m", "largest_m"]

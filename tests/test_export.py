@@ -11,8 +11,9 @@ import pytest
 from conftest import workbench
 from fake_autoscript import FakeMicroscope, install
 
-from workflow_server.challenge import TASKS, Task, find_particles_inputs, raster_count_inputs
-from workflow_server.export import (
+from workflow_server.core.scope import DirectScope, plain
+from workflow_server.export.challenge import TASKS, Task, find_particles_inputs, raster_count_inputs
+from workflow_server.export.export import (
     assemble,
     check_skill,
     clean_rate,
@@ -20,8 +21,7 @@ from workflow_server.export import (
     score,
     workflow_specs,
 )
-from workflow_server.library import Library
-from workflow_server.scope import DirectScope, plain
+from workflow_server.library.library import Library
 
 PARAMS: dict[Task, dict] = {
     Task.FIND_PARTICLES: {"size_nm": [20, 60], "aspect": [1.0, 1.6]},
@@ -310,7 +310,7 @@ def test_export_tracks_one_frame_per_call_with_no_stage_moves(skills, monkeypatc
 
 
 def test_any_workflow_that_uses_a_particle_step_exports_the_particle_modules() -> None:
-    from workflow_server.export import uses_particle_modules
+    from workflow_server.export.export import uses_particle_modules
 
     plain = {"w": {"nodes": {"sum": {"step": "calculate", "with": {"value": 1}}}}}
     moved = {"w": {"nodes": {"move": {"step": "movement_factor", "with": {}}}}}

@@ -8,7 +8,7 @@ m.specimen.stage.position, in nm. find_particles returns stage coordinates, so p
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
-from .roles import TextEnum
+from ..core.roles import TextEnum
 
 
 class Task(TextEnum):

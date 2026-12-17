@@ -5,9 +5,9 @@ import types
 import warnings
 from pathlib import Path
 
-from workflow_server.challenge import TASKS, Task
-from workflow_server.library import Drafts, Library
-from workflow_server.scope import DirectScope
+from workflow_server.core.scope import DirectScope
+from workflow_server.export.challenge import TASKS, Task
+from workflow_server.library.library import Drafts, Library
 
 
 def as_bench_workflow(library: Library, task: Task, name: str) -> types.ModuleType:

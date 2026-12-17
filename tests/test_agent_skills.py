@@ -154,11 +154,11 @@ from functools import partial  # noqa: E402
 
 from conftest import BenchScope, clean, workbench  # noqa: E402
 
-from workflow_server import authoring  # noqa: E402
-from workflow_server.graph import run  # noqa: E402
-from workflow_server.node_cards import proven  # noqa: E402
+from workflow_server.authoring import authoring  # noqa: E402
+from workflow_server.authoring.skill_source import Skills  # noqa: E402
+from workflow_server.graph.graph import run  # noqa: E402
+from workflow_server.library.node_cards import proven  # noqa: E402
 from workflow_server.settings import AgentSettings, SkillSettings  # noqa: E402
-from workflow_server.skill_source import Skills  # noqa: E402
 
 checked = {
     "name": "checked",
@@ -219,7 +219,7 @@ def test_a_run_adds_a_line_to_the_timeline_of_the_skill_its_node_chose(skilled, 
 
 
 def test_find_nodes_finds_a_skill_by_the_words_of_its_runs(skilled, folder):
-    from workflow_server.search import Finder
+    from workflow_server.library.search import Finder
     from workflow_server.settings import SearchSettings
 
     drafts, skills = skilled
@@ -435,7 +435,7 @@ def test_a_fence_line_in_a_text_is_refused_before_anything_is_written(skilled, f
 
 
 def test_a_skill_with_the_name_of_a_shipped_agent_stays_out_even_when_that_agent_is_not_here(folder):
-    from workflow_server.library import Drafts, Library
+    from workflow_server.library.library import Drafts, Library
 
     folder.save({**drift, "name": "focus_judge"})
     drafts, skills = Drafts(Library(":memory:", seed=False)), Skills(SkillSettings(folder=str(folder.folder)))
@@ -476,8 +476,8 @@ def test_an_empty_model_line_keeps_the_model_of_the_agent(skilled, folder):
 
 
 def test_a_workflow_that_uses_a_skill_can_never_be_exported_or_proven_for_a_task(skilled, tmp_path):
-    from workflow_server import export
-    from workflow_server.proving import prove
+    from workflow_server.authoring.proving import prove
+    from workflow_server.export import export
 
     drafts, _ = skilled
     drafts.create(checked)
@@ -487,7 +487,7 @@ def test_a_workflow_that_uses_a_skill_can_never_be_exported_or_proven_for_a_task
     assert scored["score"] == 0.0 and "uses the agent" in scored["problems"][0]
 
     def judge(task, library, name):
-        from workflow_server.library import Verdict
+        from workflow_server.library.library import Verdict
 
         found = export.score(task, library, name, tmp_path)
         return Verdict(task, "bench", [], found["score"], found["problems"])
@@ -498,7 +498,7 @@ def test_a_workflow_that_uses_a_skill_can_never_be_exported_or_proven_for_a_task
 
 
 def test_a_relative_skill_folder_is_in_the_repository():
-    from workflow_server.skill_source import repository, skill_folder
+    from workflow_server.authoring.skill_source import repository, skill_folder
 
     assert skill_folder("agent_skills") == repository / "agent_skills"
     assert (repository / "agent_skills" / "server.py").exists()
@@ -536,7 +536,7 @@ def test_ordinary_skill_text_is_saved(folder, text):
 
 
 def test_a_model_cannot_create_a_skill_with_a_shipped_name(folder):
-    from workflow_server.library import Drafts, Library
+    from workflow_server.library.library import Drafts, Library
 
     drafts, skills = Drafts(Library(":memory:", seed=False)), Skills(SkillSettings(folder=str(folder.folder)))
     skills.sync(drafts)
@@ -642,7 +642,7 @@ def test_calls_at_once_open_one_connection(folder):
 def test_a_lost_connection_is_closed_and_made_again(folder):
     import time
 
-    from workflow_server.roles import ScopeError
+    from workflow_server.core.roles import ScopeError
 
     folder.save(drift)
     skills = Skills(SkillSettings(folder=str(folder.folder)))

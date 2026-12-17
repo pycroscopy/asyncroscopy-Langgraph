@@ -12,15 +12,15 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Iterable
 from urllib.parse import urlsplit
 
+from ..core.roles import ScopeError, TextEnum, roles
+from ..core.scope import Scope, Values, connect
+from ..graph.tools import Card, cards
+from ..settings import ServerSettings, Settings, is_loopback
 from .call_mcp_server import Link, content, pictures, refused, shown
 from .edmore_scope import open_scope
-from .roles import ScopeError, TextEnum, roles
-from .scope import Scope, Values, connect
-from .settings import ServerSettings, Settings, is_loopback
-from .tools import Card, cards
 
 if TYPE_CHECKING:
-    from .library import Library
+    from ..library.library import Library
 
 reserved = {name.split(".")[0] for name in roles}
 

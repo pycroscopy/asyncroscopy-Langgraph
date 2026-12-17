@@ -3,7 +3,7 @@
 from fnmatch import fnmatchcase
 from typing import Any, Iterable
 
-from .roles import Rule, Rules, ValueType
+from ..core.roles import Rule, Rules, ValueType
 
 kinds = {
     "string": ValueType.STRING,

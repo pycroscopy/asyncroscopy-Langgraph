@@ -8,15 +8,15 @@ import pytest
 from fastmcp import Client
 from test_nodes import looped
 
-from workflow_server import event_log
 from workflow_server.__main__ import main
-from workflow_server.agents import Model
-from workflow_server.event_log import Event
-from workflow_server.graph import run
-from workflow_server.library import Library
-from workflow_server.model_writes_workflows import Author
+from workflow_server.authoring.model_writes_workflows import Author
+from workflow_server.graph.agents import Model
+from workflow_server.graph.graph import run
+from workflow_server.library.library import Library
 from workflow_server.server import make_server
 from workflow_server.settings import AgentSettings, Settings
+from workflow_server.utils import event_log
+from workflow_server.utils.event_log import Event
 
 
 @pytest.fixture

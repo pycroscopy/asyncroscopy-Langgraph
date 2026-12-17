@@ -16,12 +16,12 @@ import numpy as np
 from imageio.v3 import imwrite
 from skimage.transform import resize
 
-from . import event_log
-from .event_log import Event
-from .expressions import Names
-from .roles import Rule, Rules, ScopeError, Stopped, ValueType, check_args, roles
-from .scope import plain
-from .settings import AgentSettings
+from ..core.expressions import Names
+from ..core.roles import Rule, Rules, ScopeError, Stopped, ValueType, check_args, roles
+from ..core.scope import plain
+from ..settings import AgentSettings
+from ..utils import event_log
+from ..utils.event_log import Event
 from .tools import tool_inputs
 
 if TYPE_CHECKING:

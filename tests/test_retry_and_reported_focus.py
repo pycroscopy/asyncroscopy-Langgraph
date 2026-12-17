@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from test_optics_workflows import OpticsScope
 
-from workflow_server.library import Drafts, Library
+from workflow_server.library.library import Drafts, Library
 
 
 @pytest.fixture

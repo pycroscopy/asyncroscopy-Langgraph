@@ -6,9 +6,9 @@ import warnings
 
 import pytest
 
-from workflow_server import authoring
-from workflow_server import library as library_module
-from workflow_server.library import Author, Drafts, Library
+from workflow_server.authoring import authoring
+from workflow_server.library import library as library_module
+from workflow_server.library.library import Author, Drafts, Library
 
 
 @pytest.fixture

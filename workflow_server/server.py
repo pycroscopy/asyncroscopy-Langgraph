@@ -17,18 +17,19 @@ from fastmcp.tools import ToolResult
 from mcp.types import CallToolRequestParams
 from pydantic import WithJsonSchema
 
-from . import authoring, event_log
-from .agents import Model
-from .event_log import Event
-from .graph import Entry, run
-from .library import Library
-from .read_spec import unpack
-from .scope import Scope, plain
-from .search import Finder
-from .servers import Connected
+from .authoring import authoring
+from .authoring.read_spec import unpack
+from .authoring.skill_source import open_skills
+from .core.scope import Scope, plain
+from .core.walk_workflow import Names, RunStatus, TraceEntry
+from .graph.agents import Model
+from .graph.graph import Entry, run
+from .library.library import Library
+from .library.search import Finder
+from .microscopes.servers import Connected
 from .settings import Settings
-from .skill_source import open_skills
-from .walk_workflow import Names, RunStatus, TraceEntry
+from .utils import event_log
+from .utils.event_log import Event
 
 longest_wait = 100.0
 Object = Annotated[Any, WithJsonSchema({"type": "object"})]

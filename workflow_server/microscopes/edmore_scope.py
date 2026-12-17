@@ -11,10 +11,10 @@ from typing import Any
 import tifffile
 from fastmcp import FastMCP
 
+from ..core.roles import ScopeError
+from ..core.scope import Values
 from .call_mcp_server import Link
 from .mcp_scope import McpScope
-from .roles import ScopeError
-from .scope import Values
 
 EDMORE_TOOLS = {
     "acquire_image": {"size", "exposure_s", "save_tiff"},

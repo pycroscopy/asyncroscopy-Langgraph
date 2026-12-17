@@ -5,7 +5,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parents[1] / "benchmarks"))
 from factory import Factory, Status  # noqa: E402
 
-from workflow_server.challenge import Task  # noqa: E402
+from workflow_server.export.challenge import Task  # noqa: E402
 
 
 class Scripted(Factory):

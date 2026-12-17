@@ -9,8 +9,9 @@ from types import ModuleType, SimpleNamespace
 
 import pytest
 
-from workflow_server import Model, from_raw, notebook
-from workflow_server.notebook import Trial, explain
+from workflow_server import Model, from_raw
+from workflow_server.authoring import notebook
+from workflow_server.authoring.notebook import Trial, explain
 
 
 @pytest.mark.parametrize(
@@ -202,7 +203,7 @@ def test_notebook_workspace(monkeypatch, provider, workspace):
             assert json["temperature"] == 0 and json["seed"] == 1
         return SimpleNamespace(status_code=200, json=lambda: {"choices": [{"message": {"content": "ok"}}]})
 
-    monkeypatch.setattr("workflow_server.agents.httpx2.post", post)
+    monkeypatch.setattr("workflow_server.graph.agents.httpx2.post", post)
     assert Model(settings.agent).chat("example", [], [], 10) == ("ok", [])
 
 

@@ -7,10 +7,10 @@ from pathlib import Path
 
 from fastmcp import Client
 
-from workflow_server import event_log
-from workflow_server.agents import Model
-from workflow_server.model_writes_workflows import Author, reply_text
+from workflow_server.authoring.model_writes_workflows import Author, reply_text
+from workflow_server.graph.agents import Model
 from workflow_server.settings import AgentSettings
+from workflow_server.utils import event_log
 
 
 async def again(options, calls):

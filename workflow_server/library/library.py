@@ -12,11 +12,11 @@ from typing import Any
 
 import numpy as np
 
-from .graph import SKILL, Entry, Shelf, entry, name_rule
-from .roles import TextEnum
-from .scope import plain
+from ..core.roles import TextEnum
+from ..core.scope import plain
+from ..core.walk_workflow import NodeKind, RunRecord, RunStatus, Spec
+from ..graph.graph import SKILL, Entry, Shelf, entry, name_rule
 from .search import common, words
-from .walk_workflow import NodeKind, RunRecord, RunStatus, Spec
 
 shipped = Path(__file__).parent / "workflows"
 shipped_proofs = Path(__file__).parent / "proofs.json"

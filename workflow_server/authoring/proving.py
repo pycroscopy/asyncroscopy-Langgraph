@@ -7,8 +7,8 @@ import json
 from dataclasses import asdict, dataclass, field
 from typing import Protocol
 
-from .challenge import Task
-from .library import Drafts, Library, Verdict, shipped_proofs, shipped_specs, tried
+from ..export.challenge import Task
+from ..library.library import Drafts, Library, Verdict, shipped_proofs, shipped_specs, tried
 
 
 class Judge(Protocol):

@@ -5,7 +5,7 @@ import time
 import anyio
 from fastmcp import FastMCP
 
-from workflow_server.call_mcp_server import Link
+from workflow_server.microscopes.call_mcp_server import Link
 
 
 def sse_server_at_mcp() -> str:
@@ -47,7 +47,7 @@ def test_an_sse_server_at_mcp_is_reached_over_sse():
 def test_a_closed_port_is_not_tried_again_over_sse():
     import pytest
 
-    from workflow_server.roles import ScopeError
+    from workflow_server.core.roles import ScopeError
 
     with socket.create_server(("127.0.0.1", 0)) as plug:
         port = plug.getsockname()[1]
@@ -61,8 +61,8 @@ def test_a_closed_port_is_not_tried_again_over_sse():
 def test_a_reply_that_holds_only_an_error_is_a_failure():
     import pytest
 
-    from workflow_server.call_mcp_server import refused
-    from workflow_server.roles import ScopeError
+    from workflow_server.core.roles import ScopeError
+    from workflow_server.microscopes.call_mcp_server import refused
 
     with pytest.raises(ScopeError, match="eds_identify_elements said it failed: ValueError: no peaks"):
         refused(

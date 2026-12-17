@@ -13,9 +13,9 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Iterable, Iterator, Mapping
 
+from ..core.roles import TextEnum
+from ..core.scope import plain
 from .json_lines import append, read
-from .roles import TextEnum
-from .scope import plain
 
 Facts = dict[str, Any]
 longest_value = 2000

@@ -9,10 +9,11 @@ from typing import Any, TypedDict
 import httpx2
 from fastmcp import Client, FastMCP
 
-from . import event_log, units
-from .agents import Call, Message, Model, NotJson, arguments
-from .event_log import Event
-from .roles import ScopeError
+from ..core.roles import ScopeError
+from ..graph.agents import Call, Message, Model, NotJson, arguments
+from ..library import units
+from ..utils import event_log
+from ..utils.event_log import Event
 
 rules = (
     "You work with a microscope workflow library through tools. A workflow is a graph that runs without you. "

@@ -3,11 +3,11 @@ import copy
 import numpy as np
 import pytest
 
-from workflow_server.expressions import evaluate
-from workflow_server.graph import Workflow, run
-from workflow_server.library import Drafts, Library
-from workflow_server.roles import ScopeError, check_value
-from workflow_server.steps import steps
+from workflow_server.core.expressions import evaluate
+from workflow_server.core.roles import ScopeError, check_value
+from workflow_server.core.steps import steps
+from workflow_server.graph.graph import Workflow, run
+from workflow_server.library.library import Drafts, Library
 
 
 def changed(spec, **nodes):
@@ -244,7 +244,7 @@ def test_the_stage_matrix_undoes_a_rotation():
 
 
 def test_a_branch_that_the_inputs_rule_out_needs_none_of_its_roles():
-    from workflow_server.walk_workflow import reachable, restored
+    from workflow_server.core.walk_workflow import reachable, restored
 
     spec = {
         "nodes": {"a": {"read": "beam.blank"}, "b": {"act": "optics.focus"}, "c": {"step": "calculate"}},
@@ -313,7 +313,7 @@ def test_null_is_not_a_value_for_a_needed_input():
 
 
 def test_a_missing_input_says_what_was_given():
-    from workflow_server.roles import check_args
+    from workflow_server.core.roles import check_args
 
     with pytest.raises(ValueError, match="needs stage_x_m, but it was given smallest_m"):
         check_args(
@@ -359,7 +359,7 @@ def test_a_list_too_short_for_its_step_is_refused_when_drafted():
 
 
 def test_a_missing_key_in_a_step_says_what_is_missing():
-    from workflow_server.walk_workflow import said_plainly
+    from workflow_server.core.walk_workflow import said_plainly
 
     assert said_plainly(KeyError("stage_m")).startswith("an object it was given has no key 'stage_m'")
 

@@ -14,29 +14,13 @@ from typing import TYPE_CHECKING, Annotated, Any, Callable, Iterator, TypedDict,
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
-from . import event_log
-from . import steps as step_module
-from .agents import converse
-from .event_log import Event
-from .expressions import expressions_in, fill, is_expression, parse, references
-from .graph_checks import (
-    Link,
-    arrows,
-    close_to,
-    edge_problems,
-    is_number,
-    is_whole,
-    name_rule,
-    reach,
-    rule_problems,
-    unit_problems,
-)
-from .particle_scope import SurveyRunner, scope_for_workflow, survey_ports
-from .roles import Rule, ScopeError, ValueType, check_args, check_value, roles, types
-from .tools import tool_inputs, tool_outputs
-from .walk_workflow import END as LAST
-from .walk_workflow import START as FIRST
-from .walk_workflow import (
+from ..core import steps as step_module
+from ..core.expressions import expressions_in, fill, is_expression, parse, references
+from ..core.particle_scope import SurveyRunner, scope_for_workflow, survey_ports
+from ..core.roles import Rule, ScopeError, ValueType, check_args, check_value, roles, types
+from ..core.walk_workflow import END as LAST
+from ..core.walk_workflow import START as FIRST
+from ..core.walk_workflow import (
     Edge,
     Names,
     NodeKind,
@@ -52,8 +36,24 @@ from .walk_workflow import (
     run_record,
     step_limit,
 )
-from .walk_workflow import edge_condition as condition
-from .walk_workflow import edge_routes as routes
+from ..core.walk_workflow import edge_condition as condition
+from ..core.walk_workflow import edge_routes as routes
+from ..utils import event_log
+from ..utils.event_log import Event
+from .agents import converse
+from .graph_checks import (
+    Link,
+    arrows,
+    close_to,
+    edge_problems,
+    is_number,
+    is_whole,
+    name_rule,
+    reach,
+    rule_problems,
+    unit_problems,
+)
+from .tools import tool_inputs, tool_outputs
 
 workflow_keys = {"name", "description", "inputs", "nodes", "edges", "outputs", "restore", "max_seconds"}
 agent_keys = {
@@ -103,7 +103,7 @@ class Shelf:
 
 
 if TYPE_CHECKING:
-    from .library import Library
+    from ..library.library import Library
 
     Book = Shelf | Library  # where an entry finds the workflows and connected tools it names
 

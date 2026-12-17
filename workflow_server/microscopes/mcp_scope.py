@@ -12,10 +12,10 @@ from urllib.parse import urlsplit
 
 from fastmcp import FastMCP
 
+from ..core.roles import ScopeError, roles
+from ..core.scope import Backend, Scope, Values
+from ..settings import is_loopback
 from .call_mcp_server import Link
-from .roles import ScopeError, roles
-from .scope import Backend, Scope, Values
-from .settings import is_loopback
 from .tiled_data import TiledData
 
 

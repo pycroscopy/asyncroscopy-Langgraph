@@ -18,7 +18,7 @@ from fastmcp.client.client import CallToolResult
 from fastmcp.client.transports import ClientTransport, SSETransport, StreamableHttpTransport
 from imageio.v3 import imread
 
-from .roles import Picture, ScopeError, Stopped
+from ..core.roles import Picture, ScopeError, Stopped
 
 unsure = "; it may still have happened, so check the microscope before doing it again"
 

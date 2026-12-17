@@ -7,16 +7,16 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from .call_mcp_server import Link
-from .library import Author
-from .settings import SkillSettings
+from ..library.library import Author
+from ..microscopes.call_mcp_server import Link
+from ..settings import SkillSettings
 
 if TYPE_CHECKING:
-    from .graph import Agent
-    from .library import Drafts, Library
+    from ..graph.graph import Agent
+    from ..library.library import Drafts, Library
 
 Card = dict[str, Any]
-repository = Path(__file__).parent.parent
+repository = Path(__file__).parents[2]
 
 
 def skill_folder(folder: str) -> Path:

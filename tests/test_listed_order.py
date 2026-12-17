@@ -2,12 +2,12 @@
 
 import json
 
-from workflow_server import authoring
-from workflow_server.graph import Workflow
-from workflow_server.read_spec import read_spec
-from workflow_server.search import Finder
+from workflow_server.authoring import authoring
+from workflow_server.authoring.read_spec import read_spec
+from workflow_server.core.steps import steps
+from workflow_server.graph.graph import Workflow
+from workflow_server.library.search import Finder
 from workflow_server.settings import SearchSettings
-from workflow_server.steps import steps
 
 
 def straight():

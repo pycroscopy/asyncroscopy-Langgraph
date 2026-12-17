@@ -8,9 +8,9 @@ import json
 import re
 from typing import Any, Iterable, Iterator
 
-from .roles import Rule, Rules, ValueType, check_value, types
-from .walk_workflow import END, START, Edge, Spec
-from .walk_workflow import edge_routes as routes
+from ..core.roles import Rule, Rules, ValueType, check_value, types
+from ..core.walk_workflow import END, START, Edge, Spec
+from ..core.walk_workflow import edge_routes as routes
 
 Link = tuple[str, str]
 

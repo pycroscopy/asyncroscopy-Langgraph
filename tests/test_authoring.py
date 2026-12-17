@@ -5,12 +5,12 @@ import re
 import pytest
 from conftest import clean
 
-from workflow_server import authoring
 from workflow_server.__main__ import main
-from workflow_server.library import Drafts, Library
-from workflow_server.read_spec import unpack
-from workflow_server.roles import roles
-from workflow_server.search import Finder
+from workflow_server.authoring import authoring
+from workflow_server.authoring.read_spec import unpack
+from workflow_server.core.roles import roles
+from workflow_server.library.library import Drafts, Library
+from workflow_server.library.search import Finder
 from workflow_server.settings import SearchSettings
 
 

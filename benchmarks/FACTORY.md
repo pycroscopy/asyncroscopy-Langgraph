@@ -5,8 +5,8 @@
 | Item | Where |
 |---|---|
 | The skills, one file per task | `skills/`, written by `python -m workflow_server export skills` |
-| The factory loop | `benchmarks/blank_trials.py` (from nothing), `benchmarks/factory.py` (seven stages, from the library), `workflow_server/proving.py` |
-| Its prompts | `rules` and `draft_rules` in `workflow_server/model_writes_workflows.py`, the repair prompt in `proving.improve`, the guide `workflow_server/guides/write_a_workflow.md`, the requests in `blank_trials.py` |
+| The factory loop | `benchmarks/blank_trials.py` (from nothing), `benchmarks/factory.py` (seven stages, from the library), `workflow_server/authoring/proving.py` |
+| Its prompts | `rules` and `draft_rules` in `workflow_server/authoring/model_writes_workflows.py`, the repair prompt in `proving.improve`, the guide `workflow_server/authoring/guides/write_a_workflow.md`, the requests in `blank_trials.py` |
 | The LLMs | gemma4:31b, local on Ollama. gpt-4.1-mini, through the OpenAI API, stood in when the GPU was busy |
 | Run logs | `benchmarks/logs/blank_*.jsonl`, one line per trial, and `benchmarks/RESULTS.md` |
 

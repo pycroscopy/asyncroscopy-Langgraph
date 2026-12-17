@@ -4,8 +4,8 @@ import json
 import re
 from typing import Any
 
-from .expressions import is_expression, parse
-from .walk_workflow import Spec
+from ..core.expressions import is_expression, parse
+from ..core.walk_workflow import Spec
 
 structured = ("inputs", "nodes", "edges", "outputs", "restore", "answer", "tools")
 

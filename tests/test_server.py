@@ -12,7 +12,7 @@ from conftest import BenchScope
 from fastmcp import Client
 
 from workflow_server import server as serving
-from workflow_server.library import Drafts, Library
+from workflow_server.library.library import Drafts, Library
 from workflow_server.settings import from_raw
 
 with socket.create_server(("127.0.0.1", 0)) as free:

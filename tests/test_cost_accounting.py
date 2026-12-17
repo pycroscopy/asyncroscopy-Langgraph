@@ -11,10 +11,10 @@ sys.path.insert(0, str(Path(__file__).parents[1] / "benchmarks"))
 import factory as factory_module  # noqa: E402
 from factory import Factory, Status  # noqa: E402
 
-from workflow_server import event_log  # noqa: E402
-from workflow_server.agents import Model  # noqa: E402
-from workflow_server.challenge import Task  # noqa: E402
+from workflow_server.export.challenge import Task  # noqa: E402
+from workflow_server.graph.agents import Model  # noqa: E402
 from workflow_server.settings import AgentSettings  # noqa: E402
+from workflow_server.utils import event_log  # noqa: E402
 
 
 @pytest.mark.parametrize(

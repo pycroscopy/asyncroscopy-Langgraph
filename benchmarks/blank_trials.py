@@ -18,10 +18,10 @@ from pathlib import Path
 from typing import Any
 
 from workflow_server import Drafts, Library, Model, from_raw
-from workflow_server.challenge import Task
-from workflow_server.model_writes_workflows import Author
-from workflow_server.notebook import NotebookJudge
-from workflow_server.proving import improve, prove
+from workflow_server.authoring.model_writes_workflows import Author
+from workflow_server.authoring.notebook import NotebookJudge
+from workflow_server.authoring.proving import improve, prove
+from workflow_server.export.challenge import Task
 from workflow_server.server import make_server
 
 TAIL = " It must run without a language model. Save the workflow using draft_workflow."

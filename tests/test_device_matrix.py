@@ -1,4 +1,4 @@
-from workflow_server.device_matrix import Survey, table
+from workflow_server.microscopes.device_matrix import Survey, table
 
 
 def one(why_not="", run=None, hash="a" * 64):

@@ -88,7 +88,7 @@ workflow_server --config configs/autoscript.yaml run tem_autofocus
 workflow_server --config configs/autoscript.yaml serve
 ```
 
-The database is `~/.workflow_server/workflows.db`, or `WORKFLOW_SERVER_DB`. It keeps every proven version of every workflow, every run, the fixes that worked and the tries that failed. `run`, `export`, `receipt` and `prove` also see the workflows in `workflow_server/workflows/` that are not proven yet. `serve` keeps the agents' drafts in `workflows.drafts.db`, next to the library.
+The database is `~/.workflow_server/library/workflows.db`, or `WORKFLOW_SERVER_DB`. It keeps every proven version of every workflow, every run, the fixes that worked and the tries that failed. `run`, `export`, `receipt` and `prove` also see the workflows in `workflow_server/library/workflows/` that are not proven yet. `serve` keeps the agents' drafts in `workflows.drafts.db`, next to the library.
 
 ## The library holds only proven workflows
 
@@ -103,9 +103,9 @@ workflow_server prove tem_autofocus --file my_autofocus.json --challenges ../MLM
 - Any other result is kept as a failed try: what the workflow's nodes were and the errors the judge saw. `find_nodes` shows the failed tries that match the search, and the notebooks give them to the model, so the next try does not repeat them. A failed try is a note, not a workflow.
 - A proven workflow that fails when it is proved again loses its proof, and the library stops serving it.
 - A proven workflow that other proven workflows use keeps its version, because their proofs were for that version. A change to it must take a new name.
-- A new library admits each shipped workflow whose proof in `workflow_server/proofs.json` still matches it. `prove --ship` writes that proof, for a shipped workflow that passed unchanged. A shipped workflow whose JSON changed must be proved again.
+- A new library admits each shipped workflow whose proof in `workflow_server/library/proofs.json` still matches it. `prove --ship` writes that proof, for a shipped workflow that passed unchanged. A shipped workflow whose JSON changed must be proved again.
 
-In Python, `Drafts(library)` is the place to write; `library.admit`, `library.demote` and `workflow_server.proving.prove` do the rest. The judge in `workflow_server/proving.py` is the organisers' scorer on the EDMORE twin. A judge for another twin or microscope, such as an asyncroscopy twin, needs only the same call: it takes the task, the drafts and the workflow's name, and returns a `Verdict` with one run per seed.
+In Python, `Drafts(library)` is the place to write; `library.admit`, `library.demote` and `workflow_server.authoring.proving.prove` do the rest. The judge in `workflow_server/authoring/proving.py` is the organisers' scorer on the EDMORE twin. A judge for another twin or microscope, such as an asyncroscopy twin, needs only the same call: it takes the task, the drafts and the workflow's name, and returns a `Verdict` with one run per seed.
 
 ## Give an agent node a skill
 
@@ -132,7 +132,7 @@ The second line is the organisers' scorer; run it in their repository. Each file
 
 - Agents and tools of other servers are refused, because a skill file runs alone.
 - Only a microscope whose server calls itself a twin is accepted.
-- The task's units are converted in `workflow_server/challenge.py` only. The scorer gives nanometres; the workflows use metres.
+- The task's units are converted in `workflow_server/export/challenge.py` only. The scorer gives nanometres; the workflows use metres.
 - `tests/test_export.py` runs each workflow through LangGraph and through its file, on two copies of a fake microscope, and checks that both make the same calls and give the same outputs. It also loads a file with workflow_server and LangGraph blocked.
 
 Do not edit the files in `skills/`. Change the workflow or the source and export again.

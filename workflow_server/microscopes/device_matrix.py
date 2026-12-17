@@ -9,10 +9,10 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
-from .graph import why_not
-from .library import Drafts, Library
+from ..graph.graph import why_not
+from ..library.library import Drafts, Library
+from ..settings import read_settings
 from .servers import Connected
-from .settings import read_settings
 
 
 @dataclass

@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 from scipy import ndimage
 
-from workflow_server.tem_camera import camera_map, camera_positions, camera_survey
+from workflow_server.core.tem_camera import camera_map, camera_positions, camera_survey
 
 
 def test_camera_axes_and_cross_magnification():
@@ -55,7 +55,7 @@ def test_restore_on_failed_calibration():
 
 
 def test_rejects_dark_or_flat_frames_before_sizing(monkeypatch):
-    from workflow_server import tem_camera
+    from workflow_server.core import tem_camera
 
     monkeypatch.setattr(tem_camera, "size_particles", lambda *a, **kw: pytest.fail("sizing started"))
     a = np.zeros((512, 512))
@@ -67,7 +67,7 @@ def test_rejects_dark_or_flat_frames_before_sizing(monkeypatch):
 
 @pytest.mark.parametrize("first,usable", [(0.35, 0.45), (0.72, 0.72)])
 def test_camera_illumination_depends_on_the_image(first, usable):
-    from workflow_server.tem_camera import wide_camera
+    from workflow_server.core.tem_camera import wide_camera
 
     class Preview:
         def act(self, role, **args):
@@ -89,8 +89,8 @@ def test_camera_illumination_depends_on_the_image(first, usable):
 @pytest.mark.parametrize("mode", ["STEM", "TEM_STEM", "TEM"])
 def test_notebook_choice_survives_export(mode):
     from workflow_server import Drafts, Library
-    from workflow_server.export import assemble
-    from workflow_server.notebook import select_particle_mode
+    from workflow_server.authoring.notebook import select_particle_mode
+    from workflow_server.export.export import assemble
 
     lib = Drafts(Library(":memory:"))
     try:
@@ -107,7 +107,7 @@ def test_notebook_choice_survives_export(mode):
 
 
 def test_unrelated_camera_and_scan_rejected():
-    from workflow_server.particle_survey import align_survey
+    from workflow_server.core.particle_survey import align_survey
 
     rng = np.random.default_rng(71)
     with pytest.raises(ValueError, match="Unreliable TEM/STEM"):
@@ -116,8 +116,8 @@ def test_unrelated_camera_and_scan_rejected():
 
 def test_four_input_wrapper_preserves_choice():
     from workflow_server import Drafts, Library
-    from workflow_server.export import assemble
-    from workflow_server.notebook import select_particle_mode
+    from workflow_server.authoring.notebook import select_particle_mode
+    from workflow_server.export.export import assemble
 
     lib = Drafts(Library(":memory:"))
     try:

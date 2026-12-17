@@ -10,20 +10,24 @@ from pathlib import Path
 from types import FrameType
 from typing import Any, Callable, Sequence
 
-from . import authoring, device_matrix, event_log, run_receipts, server
-from .agents import Model
-from .challenge import Task
-from .export import export, score, skill_path
-from .graph import run
-from .library import Author, Drafts, Library
-from .node_cards import FoundKind, say, tests
-from .notebook import NotebookJudge
-from .proving import prove, ship
-from .scope import Backend, plain
-from .search import Finder
-from .servers import Connected
+from . import server
+from .authoring import authoring
+from .authoring.notebook import NotebookJudge
+from .authoring.proving import prove, ship
+from .core.scope import Backend, plain
+from .core.walk_workflow import RunStatus, TraceEntry
+from .export import run_receipts
+from .export.challenge import Task
+from .export.export import export, score, skill_path
+from .graph.agents import Model
+from .graph.graph import run
+from .library.library import Author, Drafts, Library
+from .library.node_cards import FoundKind, say, tests
+from .library.search import Finder
+from .microscopes import device_matrix
+from .microscopes.servers import Connected
 from .settings import Settings, read_settings, server_settings
-from .walk_workflow import RunStatus, TraceEntry
+from .utils import event_log
 
 
 def key_values(pairs: list[str]) -> dict[str, Any]:

@@ -7,16 +7,16 @@ import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Iterable
 
-from . import units
-from .graph import Agent, Entry, entry, is_agent
-from .graph_checks import close_to
-from .library import Author, Library, Row
-from .node_cards import FoundKind, Here, Reply, entry_card, items, proven, say, show_item, tests
+from ..core.roles import TextEnum
+from ..core.scope import plain
+from ..core.walk_workflow import RunRecord, RunStatus, Spec
+from ..graph.graph import Agent, Entry, entry, is_agent
+from ..graph.graph_checks import close_to
+from ..library import units
+from ..library.library import Author, Library, Row
+from ..library.node_cards import FoundKind, Here, Reply, entry_card, items, proven, say, show_item, tests
+from ..library.search import Finder, Item
 from .read_spec import read_spec
-from .roles import TextEnum
-from .scope import plain
-from .search import Finder, Item
-from .walk_workflow import RunRecord, RunStatus, Spec
 
 if TYPE_CHECKING:
     from .skill_source import Skills

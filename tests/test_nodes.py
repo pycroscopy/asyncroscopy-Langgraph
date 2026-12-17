@@ -15,15 +15,16 @@ from fastmcp import Client, FastMCP
 from mcp.types import ImageContent
 from skimage.io import imsave
 
-from workflow_server import authoring, servers
-from workflow_server.agents import Model, picture
-from workflow_server.graph import entry, run
-from workflow_server.roles import ScopeError
-from workflow_server.search import Finder, fuse
+from workflow_server.authoring import authoring
+from workflow_server.core.roles import ScopeError
+from workflow_server.core.steps import steps
+from workflow_server.graph.agents import Model, picture
+from workflow_server.graph.graph import entry, run
+from workflow_server.library.search import Finder, fuse
+from workflow_server.microscopes import servers
+from workflow_server.microscopes.servers import Connected
 from workflow_server.server import make_server
-from workflow_server.servers import Connected
 from workflow_server.settings import AgentSettings, SearchSettings, from_raw
-from workflow_server.steps import steps
 
 judge = {
     "name": "focus_judge",
@@ -1001,7 +1002,7 @@ def test_the_shipped_coordinator_checks_a_defocus(tmp_path):
 
 
 def test_a_proven_workflow_keeps_the_skill_chosen_for_its_agent_node():
-    from workflow_server.library import Drafts, Library, Verdict
+    from workflow_server.library.library import Drafts, Library, Verdict
 
     library = Library(":memory:", seed=False)
     drafts = Drafts(library, shipped=True)

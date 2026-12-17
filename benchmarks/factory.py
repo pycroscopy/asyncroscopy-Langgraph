@@ -26,11 +26,11 @@ from langgraph.graph import END, START, StateGraph
 sys.path.insert(0, str(Path(__file__).parent))
 from write_workflows_with_model import author as make_author  # noqa: E402
 
-from workflow_server.challenge import Task  # noqa: E402
-from workflow_server.export import assemble  # noqa: E402
-from workflow_server.library import Drafts, Library, Verdict  # noqa: E402
-from workflow_server.proving import miss  # noqa: E402
-from workflow_server.roles import TextEnum  # noqa: E402
+from workflow_server.authoring.proving import miss  # noqa: E402
+from workflow_server.core.roles import TextEnum  # noqa: E402
+from workflow_server.export.challenge import Task  # noqa: E402
+from workflow_server.export.export import assemble  # noqa: E402
+from workflow_server.library.library import Drafts, Library, Verdict  # noqa: E402
 
 
 class Status(TextEnum):

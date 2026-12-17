@@ -8,8 +8,8 @@ from urllib.request import Request, urlopen
 
 import numpy as np
 
-from .roles import ScopeError
-from .settings import is_loopback
+from ..core.roles import ScopeError
+from ..settings import is_loopback
 
 JSON = "application/json"
 BYTES = "application/octet-stream"

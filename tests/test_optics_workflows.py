@@ -6,8 +6,8 @@ import pytest
 from conftest import workbench
 from scipy import ndimage
 
-from workflow_server.scope import Scope
-from workflow_server.steps import steps
+from workflow_server.core.scope import Scope
+from workflow_server.core.steps import steps
 
 
 class OpticsScope(Scope):
@@ -179,7 +179,7 @@ def twin():
     address = os.environ.get("WORKFLOW_SERVER_TWIN")
     if not address:
         pytest.skip("set WORKFLOW_SERVER_TWIN, for example 127.0.0.1:7524")
-    from workflow_server.scope import connect
+    from workflow_server.core.scope import connect
 
     scope = connect(address)
     yield scope

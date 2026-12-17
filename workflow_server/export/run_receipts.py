@@ -152,7 +152,7 @@ def write(
         "workflow": workflow,
         "export_hash": export_hash,
         "autoscript": autoscript,
-        "workflow_server": commit_of(Path(__file__).resolve().parents[1]),
+        "workflow_server": commit_of(Path(__file__).resolve().parents[2]),
         "challenges": commit_of(Path(challenges)),
         "python": platform.python_version(),
         "scored_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),

@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from workflow_server import run_receipts
+from workflow_server.export import run_receipts
 
 RUNS = [
     {"seed": 1, "ok": True, "seconds": 9.0, "error": None, "final_defocus_m": 2e-8},

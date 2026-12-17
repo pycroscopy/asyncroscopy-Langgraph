@@ -128,7 +128,7 @@ The shipped workflows ran to completion on it:
 | tem_autofocus | 3 µm defocus | 8 nm |
 | center_c2_aperture | 9 µm | 12 nm |
 
-center_c2_aperture also needs `acquire.diffraction`, which McpScope does not map on any MCP server. It ran through a scratch subclass that adds this role (about 25 lines). That mapping is not in `workflow_server/mcp_scope.py` yet. The twin's hidden alignment is fixed in its config, not randomized per seed, so these are runs, not scored trials.
+center_c2_aperture also needs `acquire.diffraction`, which McpScope does not map on any MCP server. It ran through a scratch subclass that adds this role (about 25 lines). That mapping is not in `workflow_server/microscopes/mcp_scope.py` yet. The twin's hidden alignment is fixed in its config, not randomized per seed, so these are runs, not scored trials.
 
 ## Routing a request: a unit parser in find_nodes
 
@@ -142,7 +142,7 @@ Fifteen library workflows were offered for a plain request. 42 requests, three p
 
 ### The unit parser
 
-`workflow_server/units.py` is a regex parser that reads each length and its unit ("10-30 nm", "2 by 2 micrometre", "x=1e-5 m", "(5 um, -2 um)"), uses the labels x, y, wide, tall, and a "(a, b)" pair, and puts the remaining lengths in the size inputs. A second set of 12 numeric requests was written before the parser, so that it was not tuned on them.
+`workflow_server/library/units.py` is a regex parser that reads each length and its unit ("10-30 nm", "2 by 2 micrometre", "x=1e-5 m", "(5 um, -2 um)"), uses the labels x, y, wide, tall, and a "(a, b)" pair, and puts the remaining lengths in the size inputs. A second set of 12 numeric requests was written before the parser, so that it was not tuned on them.
 
 | Test | Known 12 | Fresh 12 |
 |---|---|---|
