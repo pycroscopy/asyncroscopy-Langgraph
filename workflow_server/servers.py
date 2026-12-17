@@ -26,8 +26,6 @@ reserved = {name.split(".")[0] for name in roles}
 
 
 class ServerState(TextEnum):
-    """Where the connection to one server stands."""
-
     WAITING = "waiting"
     CONNECTED = "connected"
     REFUSED = "refused"
@@ -43,8 +41,6 @@ class Origin(TextEnum):
 
 @dataclass
 class Server:
-    """One server: its settings, and its connection when there is one."""
-
     settings: ServerSettings
     origin: Origin = Origin.CONFIG
     state: ServerState = ServerState.WAITING
@@ -123,8 +119,6 @@ def check_listed(one: Any) -> tuple[str, bool]:
 
 
 class Connected(Scope):
-    """The connected servers as one scope."""
-
     def __init__(self, settings: Settings, library: "Library", instance: str = "") -> None:
         super().__init__()
         self.settings, self.library, self.instance = settings, library, instance

@@ -10,9 +10,10 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .challenge import Task
 from .export import assemble
 from .library import Library, Verdict
-from .proving import miss
+from .proving import limits, miss
 
 GUIDANCE = {
     "tem_autofocus": (
@@ -43,17 +44,17 @@ GUIDANCE = {
     ),
 }
 
-# Scorer field, initial-value key, strict absolute limit, display unit.
+# The key of the start value in the scorer's initial state, and the display unit. The limits are proving.limits.
 ALIGN = {
-    "tem_autofocus": ("defocus_nm", "defocus_nm", 50, "nm"),
-    "eucentric_height": ("end_um", "start_um", 0.5, "um"),
-    "center_c2_aperture": ("end", "start", 0.01, ""),
+    "tem_autofocus": ("defocus_nm", "nm"),
+    "eucentric_height": ("start_um", "um"),
+    "center_c2_aperture": ("start", ""),
 }
 
 
 def explain(task, initial, details):
     if task in ALIGN:
-        key, start, limit, unit = ALIGN[task]
+        (key, limit), (start, unit) = limits[Task(task)], ALIGN[task]
         before, after = initial[start], details[key]
         inside = abs(before) < limit
         message = f"{key} {before:.6g} to {after:.6g} {unit}. Required absolute value < {limit} {unit}."

@@ -31,7 +31,6 @@ from workflow_server.export import assemble  # noqa: E402
 from workflow_server.library import Drafts, Library, Verdict  # noqa: E402
 from workflow_server.proving import miss  # noqa: E402
 from workflow_server.roles import TextEnum  # noqa: E402
-from workflow_server.save_training_data import TrainingLog  # noqa: E402
 
 
 class Status(TextEnum):
@@ -98,7 +97,6 @@ class Factory:
             "tool_calls": len(talk["calls"]),
             **talk.get("usage", {}),
             "summary": talk["report"][:600],
-            "conversation": talk.get("conversation", ""),
         }
         return {"attempt": attempt, "name": name, "history": [*state["history"], entry]}
 
@@ -236,22 +234,7 @@ class Factory:
                 "twin_seconds": getattr(self, "twin_seconds", None),
             },
         ]
-        self.grade(state["history"][-1].get("conversation", ""), state["task"], state["name"], cases)
         return {"development": cases, "problems": [], "history": history}
-
-    def grade(self, conversation: str, task: Task, name: str, cases: list[dict[str, Any]]) -> None:
-        """Label the saved conversation with its development results only; holdout results never reach training data."""
-        if conversation and self.options.training_data:
-            TrainingLog(self.options.training_data).label(
-                conversation,
-                {
-                    "task": str(task),
-                    "workflow": name,
-                    "seeds": [case["seed"] for case in cases],
-                    "passed": sum(case["passed"] for case in cases),
-                    "of": len(cases),
-                },
-            )
 
     def freeze(self, state: Campaign) -> Campaign:
         return {"frozen": state["development"][0]["export_hash"], "status": Status.DEVELOPMENT_PASSED}
@@ -339,11 +322,6 @@ def main() -> None:
     )
     parser.add_argument("--twin-dir", default="", help="folder to start the twin in")
     parser.add_argument("--out", default="outputs/factory")
-    parser.add_argument(
-        "--training-data",
-        default="outputs/training/factory.jsonl",
-        help="JSON lines file for each conversation, labelled with its development results",
-    )
     parser.add_argument("--model", default="gemma4:31b")
     parser.add_argument(
         "--url", default="http://127.0.0.1:11434", help="Ollama, or an OpenAI-compatible API ending in /v1"

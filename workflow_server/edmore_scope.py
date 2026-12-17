@@ -112,8 +112,6 @@ class EdmoreScope(McpScope):
     def _status(self) -> dict[str, Any]:
         return self.call("microscope_status")
 
-    # ---- optics ----
-
     def _set_focus(self, defocus_m: float) -> Values:
         return self._act("set_optics", defocus_nm=defocus_m * 1e9)
 
@@ -159,8 +157,6 @@ class EdmoreScope(McpScope):
     def _switch_beam(self, blanked: bool) -> Values:
         return self._act("beam_control", beam_on=not blanked)
 
-    # ---- stage ----
-
     def _move_axes(self, **axes: float | None) -> Values:
         """Move to the axes given. EDMORE's own tool has no beta tilt, so a move with beta needs asyncroscopy's."""
         if axes["b_rad"] is not None:
@@ -176,8 +172,6 @@ class EdmoreScope(McpScope):
         stage = self._status()["stage"]
         position = {f"{axis}_m": stage[f"{axis}_um"] * 1e-6 for axis in "xyz"}
         return {**position, "a_rad": math.radians(stage["alpha_deg"]), "b_rad": None}
-
-    # ---- TEM and STEM ----
 
     def mode(self) -> str:
         if "get_parameters" not in self.commands:
@@ -202,8 +196,6 @@ class EdmoreScope(McpScope):
     def _place_beam_in_stem(self, x: float, y: float) -> Values:
         self.enter("stem")
         return self._place_beam(x, y)
-
-    # ---- camera ----
 
     def _photograph(self, size: int, exposure_s: float) -> Values:
         """Take a camera image. Its raw counts come through a TIFF file on this computer."""

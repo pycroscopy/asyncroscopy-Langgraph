@@ -51,8 +51,6 @@ after_skill = (
 
 
 class Action(TextEnum):
-    """What draft_workflow does with a spec."""
-
     CREATE = "create"
     PATCH = "patch"
     DELETE = "delete"
@@ -65,9 +63,6 @@ def fail(problems: str | Iterable[str], next: str) -> Reply:
         "problems": [problems] if isinstance(problems, str) else list(problems),
         "next": next,
     }
-
-
-# ---- find_nodes ----
 
 
 def find(
@@ -173,9 +168,6 @@ def with_request(card: Reply, item: Item, query: str) -> Reply:
     return {**card, "inputs_from_request": found} if found else card
 
 
-# ---- view_workflow ----
-
-
 def view(library: Library, name: str, part: str = "", skills: "Skills | None" = None) -> Reply:
     """Answer view_workflow: a summary of one workflow or agent, or one part of it."""
     name, part = str(name or "").strip(), str(part or "").strip()
@@ -263,7 +255,6 @@ def summary(library: Library, row: Row) -> Reply:
 
 
 def outline(spec: Spec) -> str:
-    """The nodes in one line each."""
     lines = []
     for name, node in spec["nodes"].items():
         kind = next(kind for kind in node_kinds if kind in node)
@@ -313,9 +304,6 @@ def view_manual(part: str) -> Reply:
         if part.lower() in title.lower():
             return {"ok": True, "name": manual_name, "part": title, "guide": body}
     return fail(f"the manual has no part {part!r}", f"use one of: {', '.join(sections(text))}")
-
-
-# ---- draft_workflow ----
 
 
 def manage(
@@ -441,12 +429,8 @@ def refuse(library: Library, action: str, name: str, spec: Spec, guide: Any, exi
 
 def replacing(old: Spec, new: Spec) -> Spec:
     """The changes that turn old into new. Library.merged keeps what a patch leaves out, so each removal is a None."""
-    merged_keys = (
-        "nodes",
-        "inputs",
-        "outputs",
-        "answer",
-    )  # the keys that Library.merged merges one level down
+    # the keys that Library.merged merges one level down
+    merged_keys = ("nodes", "inputs", "outputs", "answer")
     changes: Spec = {key: None for key in old if key not in new}
     for key, value in new.items():
         if key in merged_keys and isinstance(value, dict) and isinstance(old.get(key), dict):
@@ -554,9 +538,6 @@ def remove(library: Library, name: str) -> Reply:
         return fail(say(problem), f"workflows: {', '.join(row['name'] for row in library.all()) or 'none'}")
     except ValueError as problem:
         return fail(say(problem), "first patch or delete the workflows that use it")
-
-
-# ---- lessons ----
 
 
 def learn(library: Library, record: RunRecord) -> dict[str, str] | None:

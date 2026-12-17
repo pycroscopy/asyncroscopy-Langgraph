@@ -52,7 +52,7 @@ servers:
   asyncroscopy_mcp: {url: "http://127.0.0.1:8200/mcp"}
   pytemlib: {url: "http://127.0.0.1:8003/mcp"}
 app: ""
-agent: {model: gemma4:31b, training_data: outputs/training/turns.jsonl}
+agent: {model: gemma4:31b}
 search: {model: nomic-embed-text}
 ```
 
@@ -60,7 +60,7 @@ search: {model: nomic-embed-text}
 - `microscope`: the server whose tools become the roles. The tools of a second microscope are not offered, so one workflow cannot drive two instruments.
 - `app`: the Angstrom database. When it is set, the servers saved in Angstrom are connected too.
 - `log`: the folder for the log. The default is the folder `logs` beside the library file. See [The log](#the-log).
-- `agent`: the model for agent nodes. A `url` that ends in `/v1` is an OpenAI-compatible server; the default is Ollama on this computer. `key_env` names the variable that holds a key. For Claude at `https://api.anthropic.com/v1`, `workspace` sends a workspace ID. `training_data` names a JSONL file. Every model turn is then saved there in the OpenAI chat format, as an example for fine-tuning. `TrainingLog.label` adds a line that grades a conversation, for example with its score.
+- `agent`: the model for agent nodes. A `url` that ends in `/v1` is an OpenAI-compatible server; the default is Ollama on this computer. `key_env` names the variable that holds a key. For Claude at `https://api.anthropic.com/v1`, `workspace` sends a workspace ID.
 - `search`: the embedding model for `find_nodes`. Without it, the search uses words only and says so.
 
 ## Start the workflow server

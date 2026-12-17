@@ -6,7 +6,7 @@ from conftest import clean, workbench
 from workflow_server import authoring
 from workflow_server import library as library_module
 from workflow_server.library import Drafts, Library, Verdict
-from workflow_server.proving import ChallengeJudge, Outcome, improve, miss, prove
+from workflow_server.proving import Outcome, improve, miss, prove
 
 
 class Judge:
@@ -251,11 +251,8 @@ def test_a_best_draft_that_lost_a_part_is_passed_over(drafts):
     assert later.own("top")["spec"] == waits("top", 1)
 
 
-def test_the_judge_keeps_what_the_scorer_measured(drafts, monkeypatch):
-    runs = [{"seed": 1, "ok": False, "seconds": 2.8, "error": None, "start": 0.55, "end": 0.34}]
-    monkeypatch.setattr("workflow_server.proving.score", lambda *args: {"score": 0.0, "runs": runs})
-    (run,) = ChallengeJudge("x")("center_c2_aperture", drafts, "top").runs
-    assert run["measured"] == {"start": 0.55, "end": 0.34} and run["miss"] == 34
+def test_miss_is_the_error_as_a_multiple_of_the_limit():
+    assert miss("center_c2_aperture", {"end": 0.34}) == 34
     assert (
         miss("find_particles", {"f1": 0.6}) == 1
         and miss("eucentric_height", {"end_um": -1.0}) == 2

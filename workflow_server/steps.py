@@ -56,7 +56,6 @@ class Step:
 def step(
     name: str, doc: str, inputs: Rules, outputs: Rules
 ) -> Callable[[Callable[..., Outputs]], Callable[..., Outputs]]:
-    """Register the function below as the step called name."""
 
     def keep(work: Callable[..., Outputs]) -> Callable[..., Outputs]:
         if name in steps:

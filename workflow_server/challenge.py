@@ -1,12 +1,7 @@
-"""The boundary between challenge 3.13's scorer and the library's workflows.
+"""The boundary between challenge 3.13's scorer, which speaks nanometres, and the workflows, which use metres.
 
-The scorer (MLM3_Challenges/mlm3/skills.py, commit 7043f1d) calls run(microscope, **params) with lengths in
-nanometres, and reads positions back in nanometres. The workflows use metres. Every conversion happens here and
-nowhere else. The exporter copies a task's two conversion functions, and the helpers they use, into its skill
-file, so those functions may use only plain Python.
-
-Positions: the scorer compares returned positions with particle positions in the same frame as
-m.specimen.stage.position, in nm. find_particles returns stage coordinates, so positions are absolute.
+Every conversion happens here. The exporter copies these functions into skill files, so they use only plain Python.
+Positions are absolute stage coordinates, the frame of m.specimen.stage.position.
 """
 
 from dataclasses import dataclass, field

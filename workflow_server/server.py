@@ -91,8 +91,6 @@ class Lenient(Middleware):
 
 
 class CallLog(Middleware):
-    """Write every tool call to the log."""
-
     async def on_call_tool(
         self,
         context: MiddlewareContext[CallToolRequestParams],

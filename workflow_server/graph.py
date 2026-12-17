@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Annotated, Any, Callable, Iterator, TypedDict,
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
-from . import event_log, file_steps  # noqa: F401  (registers save_image)
+from . import event_log
 from . import steps as step_module
 from .agents import converse
 from .event_log import Event
@@ -350,8 +350,6 @@ class Agent(Entry):
 
 
 class Workflow(Entry):
-    """A graph of nodes, joined by edges from start to end."""
-
     word = "workflow"
     keys = workflow_keys
 
@@ -397,7 +395,6 @@ class Workflow(Entry):
         return {node[NodeKind.TOOL] for node in self.nodes.values() if NodeKind.TOOL in node}
 
     def ports(self, node: Spec) -> tuple[Rules, Rules]:
-        """The rules for what a node takes and what it gives."""
         known = base_ports(node)
         if known:
             return known
@@ -578,7 +575,6 @@ class Workflow(Entry):
         return [f"{where}: {problem}" for problem in bad]
 
     def _read_problems(self, name: str, output: str | None) -> list[str]:
-        """What is wrong with reading an output of the node called name."""
         _, gives = self.ports(self.nodes[name])
         offered = [*gives, "used", *(["all"] if self.nodes[name].get("collect") else [])]
         if not output or output in offered:
@@ -586,8 +582,6 @@ class Workflow(Entry):
         collect = ' Add "collect": true to that node to use .all.'
         hint = collect if output == "all" else close_to(output, offered)
         return [f"node {name} has no output {output!r}.{hint} It gives {', '.join(offered) or 'nothing'}"]
-
-    # ---- running through LangGraph ----
 
     def graph(self, job: "Job | None" = None) -> CompiledStateGraph:
         graph = StateGraph(State)

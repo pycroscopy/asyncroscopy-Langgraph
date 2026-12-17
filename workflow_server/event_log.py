@@ -1,8 +1,7 @@
 """The log: one JSON line for each model call, tool call, node and run, in one file a day.
 
-start says where the files go. Nothing is written before that, so code that only imports the package leaves no files.
-A line has time, event, seconds and error, the facts of the event, and the run or conversation it belongs to.
-Images are never written, and long values are cut. summary adds up the lines, for the command log.
+Nothing is written before start, so code that only imports the package leaves no files.
+Images are never written, and long values are cut.
 """
 
 import json
@@ -23,8 +22,6 @@ longest_value = 2000  # characters of one value in a line
 
 
 class Event(TextEnum):
-    """What a line is about."""
-
     MODEL = "model"  # one call of a language model or an embedding model
     TOOL = "tool"  # one call of a tool of this server
     NODE = "node"  # one node of a run, or one tool call of an agent node
@@ -40,7 +37,6 @@ usages: ContextVar[tuple[Facts, ...]] = ContextVar("usages", default=())
 
 
 def start(path: str | Path) -> None:
-    """Write the log to files in the folder path from now on."""
     global folder
     folder = Path(path).resolve()
 

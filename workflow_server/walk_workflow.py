@@ -1,9 +1,8 @@
 """Run a workflow from its JSON, without LangGraph.
 
-Runner holds what every run of a workflow does: time limits, stops, node calls and their checks, the trace,
-and putting settings back. graph.Job extends it for LangGraph, agents and tools of other servers. The plain walk
-here is what exported skill files use: the exporter copies this module whole, so it may import only the
-standard library and the copied modules (roles, expressions, steps, scope).
+Runner holds what every run does: time limits, stops, node calls and their checks, the trace, and putting settings
+back; graph.Job extends it. Exported skill files copy this module whole, so it may import only the standard library
+and roles, expressions, steps and scope.
 """
 
 import math

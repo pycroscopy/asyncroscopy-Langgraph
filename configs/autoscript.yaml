@@ -20,6 +20,5 @@ servers:
 app: ""
 agent:
   model: gemma4:31b
-  training_data: outputs/training/turns.jsonl
 search:
   model: nomic-embed-text

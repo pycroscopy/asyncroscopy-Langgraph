@@ -7,15 +7,8 @@ from typing import Any
 from .expressions import is_expression, parse
 from .walk_workflow import Spec
 
-structured = (
-    "inputs",
-    "nodes",
-    "edges",
-    "outputs",
-    "restore",
-    "answer",
-    "tools",
-)  # the keys that are no text
+# the keys that are no text
+structured = ("inputs", "nodes", "edges", "outputs", "restore", "answer", "tools")
 
 
 def expression_end(text: str, start: int) -> int:

@@ -104,26 +104,17 @@ The shipped workflows ran to completion on it:
 
 center_c2_aperture also needs `acquire.diffraction`, which McpScope does not map on any MCP server. It ran through a scratch subclass that adds this role (about 25 lines). That mapping is not in `workflow_server/mcp_scope.py` yet. The twin's hidden alignment is fixed in its config, not randomized per seed, so these are runs, not scored trials.
 
-## Routing a request: Needle 3 dropped, a unit parser added to find_nodes
+## Routing a request: a unit parser in find_nodes
 
-Needle 3 (`Cactus-Compute/needle3`, 121M parameters) was tested as a replacement for the model that picks a workflow from a plain request. Fifteen library workflows were offered as tools, each with only its inputs that have no default. 42 held-out requests, three per workflow with mixed units, were written before any training data. Twelve of them need numbers in metres. A number is right within 1 %.
+Fifteen library workflows were offered for a plain request. 42 requests, three per workflow with mixed units, were written before the tests. Twelve of them need numbers in metres. A number is right within 1 %.
 
 | Router | Right workflow (of 42) | Numbers right (of 12) | Time per request |
 |---|---|---|---|
 | `find_nodes` search, as used now | 36 | fills none | 35 ms |
 | `find_nodes` + unit parser (below) | 38 | 12 | about 35 ms |
 | Gemma 4 31B on Ollama | 39 | 9; the 3 misses were routing misses, every number it gave was right | 3–13 s while the GPU was shared |
-| Needle 3, base | 18 | 0 | 0.7 s on CPU |
-| Needle 3, LoRA 3 epochs, lr 1e-4 | 23 | 0 | |
-| Needle 3, LoRA 2 epochs, lr 3e-4 | 26 | 2 | |
-| Needle 3 run 2, given only the right tool | | 2 | |
-| Needle 3 run 3: 5000 examples rewritten in metres, 4 epochs, rank 32, request rewritten the same way | 26 (22 exact) | 5; fresh 12: 7 | 0.25–0.43 s on CPU |
 
-Run 3 got 98 of 100 of its own template examples exact, but only 22 of the 42 handwritten requests. It learned the templates, not the task. Its number errors are copy slips (`3e-06` became `3e-05`, `2.5e-08` became `2e-08`).
-
-The LoRA runs used 600 template examples worded unlike the test (`cactus finetune`, on the GPU in WSL with `XLA_FLAGS=--xla_gpu_autotune_level=0`, without which compiling stalled). Needle drops exponents and units (`3 um` became 3 or 3e-07, `1.2e-5 m` became 1.2). Its own grounding check refuses the converted numbers it did get right. In an earlier test on stub tools it could not set focus or stage height from a measurement (0 of 10), because it cannot compute a value from a tool result. No route was better with Needle, so it is not in the code. The scripts were scratch files and are not kept.
-
-### A unit parser instead, now in find_nodes
+### The unit parser
 
 `workflow_server/units.py` is a regex parser that reads each length and its unit ("10-30 nm", "2 by 2 micrometre", "x=1e-5 m", "(5 um, -2 um)"), uses the labels x, y, wide, tall, and a "(a, b)" pair, and puts the remaining lengths in the size inputs. A second set of 12 numeric requests was written before the parser, so that it was not tuned on them.
 
@@ -132,10 +123,8 @@ The LoRA runs used 600 template examples worded unlike the test (`cactus finetun
 | Parser, given the right workflow | 12 | 12 |
 | `find_nodes` top hit + parser | 10 | 7 |
 | `find_nodes` top 3, first workflow whose length inputs take exactly the request's lengths, + parser | 12 | 12 |
-| Needle base, request rewritten in metres by the parser | 0 | 0 |
-| Needle LoRA run 2, rewritten request | 1 | 1 |
 
-The parser also fixes routing: a request with four lengths cannot be `find_particles`, and one with lengths cannot be `spectrum_at_best_region`. On all 42 requests the top-3 rule gives 38 exact matches, against 36 for `find_nodes` alone. `find_nodes` now does both: of its top three workflows, it puts first the one whose length inputs fit the request, and it adds `inputs_from_request` (metres) to each card that fits. Gemma still makes the call and can overrule these values. Run through the real code with embeddings on, the result is the same: 38 of 42 and the fresh 12 of 12. `tests/test_units.py` holds all 24 numeric requests. The last rule (reject a workflow that lacks an input that a length is labelled for) was added after seeing one fresh miss, so the fresh 12 of 12 is slightly optimistic. The four remaining misses have no numbers (autofocus, eucentric height, focus sweep), and the parser cannot help with them. Even when the request already says `2e-06 m`, Needle does not copy the exponent.
+The parser also fixes routing: a request with four lengths cannot be `find_particles`, and one with lengths cannot be `spectrum_at_best_region`. On all 42 requests the top-3 rule gives 38 exact matches, against 36 for `find_nodes` alone. `find_nodes` now does both: of its top three workflows, it puts first the one whose length inputs fit the request, and it adds `inputs_from_request` (metres) to each card that fits. Gemma still makes the call and can overrule these values. Run through the real code with embeddings on, the result is the same: 38 of 42 and the fresh 12 of 12. `tests/test_units.py` holds all 24 numeric requests. The last rule (reject a workflow that lacks an input that a length is labelled for) was added after seeing one fresh miss, so the fresh 12 of 12 is slightly optimistic. The four remaining misses have no numbers (autofocus, eucentric height, focus sweep), and the parser cannot help with them.
 
 ## Agent nodes with skills
 

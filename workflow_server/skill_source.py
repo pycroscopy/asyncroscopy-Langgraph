@@ -34,9 +34,8 @@ class Skills:
 
     def __init__(self, settings: SkillSettings) -> None:
         self.settings, self.connected = settings, None
-        self.synced = (
-            False  # whether the last sync read the skills server; no skill file changes until one has
-        )
+        # whether the last sync read the skills server; no skill file changes until one has
+        self.synced = False
         self.failed_at = -self.pause
 
     @property
@@ -81,9 +80,8 @@ class Skills:
         try:
             reply = self.link.call(tool, args)
         except Exception:
-            if (
-                time.monotonic() - started >= self.seconds
-            ):  # it hung; a refusal or a refused connection is quick
+            # it hung; a refusal or a refused connection is quick
+            if time.monotonic() - started >= self.seconds:
                 self.failed_at = time.monotonic()
             raise
         if not isinstance(reply, dict) or not reply.get("ok"):
@@ -117,7 +115,7 @@ class Skills:
         status, detail = self.line(outcome)
         try:
             self.ask("add_outcome", name=name, status=status, detail=detail, where=where)
-        except Exception as problem:  # a timeline line is never worth a failed run
+        except Exception as problem:
             print(f"the run of skill {name} was not recorded: {problem}", file=sys.stderr)
 
     def sync(self, drafts: "Drafts") -> list[str]:

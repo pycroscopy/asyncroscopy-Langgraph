@@ -1,10 +1,7 @@
 """The microscope roles on an asyncroscopy MCP server.
 
-The server lists its own tools, and McpScope finds out from that list which roles it can offer. The table SETTINGS says
-which tools set and read each role, because the server does not name our roles. When the server publishes the units of
-its tools (in its tool action_space), those units are used. Otherwise the units in SETTINGS are.
-
-edmore_scope.EdmoreScope adds the tools that only EDMORE's server has.
+SETTINGS says which tools set and read each role, because the server does not name our roles. The units the server
+publishes in its tool action_space win over the units in SETTINGS.
 """
 
 import math
@@ -130,8 +127,6 @@ class McpScope(Scope):
             if role not in self.acts
         }
 
-    # ---- what every scope does ----
-
     def close(self) -> None:
         if self.owned:
             self.link.close()
@@ -172,8 +167,6 @@ class McpScope(Scope):
         if role not in self.reads:
             raise ScopeError(f"this server can set {role} but has no tool that reads it")
         return self.reads[role]()
-
-    # ---- the server's tools ----
 
     @property
     def offered(self) -> dict[str, Any]:
@@ -245,8 +238,6 @@ class McpScope(Scope):
         if not address and "DATA_get_config" in self.offered:
             address = self.call("DATA_get_config").get("uri")
         return TiledData(address, timeout) if address else None
-
-    # ---- which roles the tools can offer ----
 
     def map_roles(self) -> None:
         """Fill acts, reads and missing from the commands that the server has."""
@@ -333,8 +324,6 @@ class McpScope(Scope):
                 if "not implement" in str(problem):
                     del self.acts[role], self.reads[role]
                     self.missing[role] = str(problem)
-
-    # ---- settings and their units ----
 
     def _scales(self, name: str, command: str) -> list[float]:
         """The size in SI units of one unit of each value of a command. Refuses a unit of another quantity."""
@@ -425,8 +414,6 @@ class McpScope(Scope):
         if value is None:
             raise ScopeError(f"get_parameters does not report {name} in the microscope's present mode")
         return float(value)
-
-    # ---- actions ----
 
     def _move_stage(self, **axes: float | None) -> Values:
         """Move to the axes given. An axis of None stays where it is."""

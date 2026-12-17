@@ -5,8 +5,6 @@ import io
 import json
 import os
 import re
-import sys
-import threading
 from concurrent.futures import ThreadPoolExecutor
 from contextvars import copy_context
 from dataclasses import dataclass
@@ -22,7 +20,6 @@ from . import event_log
 from .event_log import Event
 from .expressions import Names
 from .roles import Rule, Rules, ScopeError, Stopped, ValueType, check_args, roles
-from .save_training_data import TrainingLog, openai_messages
 from .scope import plain
 from .settings import AgentSettings
 from .tools import tool_inputs
@@ -76,7 +73,6 @@ def picture(image: np.ndarray) -> str:
 
 
 def schema(rule: Rule) -> dict[str, Any]:
-    """A rule as JSON Schema."""
     kind = rule.get("type")
     made = (
         {"type": {ValueType.LIST: "array"}.get(kind, kind)}
@@ -93,7 +89,6 @@ def schema(rule: Rule) -> dict[str, Any]:
 
 
 def function(name: str, doc: str, takes: Rules) -> dict[str, Any]:
-    """A tool as the chat APIs want it."""
     needed = [key for key, rule in takes.items() if "default" not in rule]
     return {
         "type": "function",
@@ -111,12 +106,41 @@ def function(name: str, doc: str, takes: Rules) -> dict[str, Any]:
 
 @dataclass(frozen=True)
 class Turn:
-    """What a model server answered to one request."""
-
     text: str
     calls: list[Call]
     tokens_read: int
     tokens_written: int
+
+
+def openai_messages(messages: list[Message]) -> list[Message]:
+    """Our messages in the OpenAI chat format: images become image parts, tool calls carry JSON text arguments."""
+    sent = []
+    for m in messages:
+        one: Message = {"role": m["role"], "content": m["content"]}
+        if m.get("images"):
+            one["content"] = [
+                {"type": "text", "text": m["content"]},
+                *(
+                    {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{image}"}}
+                    for image in m["images"]
+                ),
+            ]
+        if m.get("calls"):
+            one["tool_calls"] = [
+                {
+                    "id": c["id"],
+                    "type": "function",
+                    "function": {
+                        "name": c["name"],
+                        "arguments": c["args"] if isinstance(c["args"], str) else json.dumps(c["args"]),
+                    },
+                }
+                for c in m["calls"]
+            ]
+        if m.get("tool"):
+            one["tool_call_id"] = m["id"]
+        sent.append(one)
+    return sent
 
 
 class Model:
@@ -130,16 +154,6 @@ class Model:
         self.native = not settings.url.rstrip("/").endswith("/v1")
         self.anthropic = settings.url.rstrip("/") == "https://api.anthropic.com/v1"
         self.worker = ThreadPoolExecutor(1, "model")
-        self.log = TrainingLog(settings.training_data) if settings.training_data else None
-        self.usage = {"model_calls": 0, "tokens_read": 0, "tokens_written": 0}
-        self.counting = threading.Lock()
-
-    def count(self, read: int, written: int) -> None:
-        """Add one answered call to usage. A service that reports no token counts adds only the call."""
-        with self.counting:
-            self.usage["model_calls"] += 1
-            self.usage["tokens_read"] += read
-            self.usage["tokens_written"] += written
 
     def name(self, agent: "Agent") -> str:
         return agent.spec.get("model") or self.settings.model
@@ -172,20 +186,7 @@ class Model:
             facts.update(tokens_read=turn.tokens_read, tokens_written=turn.tokens_written)
             facts["calls"] = [call["name"] for call in turn.calls]
             event_log.count(turn.tokens_read, turn.tokens_written)
-            self.count(turn.tokens_read, turn.tokens_written)
             return turn.text, turn.calls
-
-    def keep(
-        self, name: str, messages: list[Message], tools: list[dict[str, Any]], outcome: dict[str, Any]
-    ) -> str:
-        """Save a finished conversation as training data when training_data is set. A failed write never fails the run."""
-        if not self.log:
-            return ""
-        try:
-            return self.log.save(name, messages, tools, outcome)
-        except Exception as problem:
-            print(f"training data not saved to {self.log.path}: {problem}", file=sys.stderr)
-            return ""
 
     def _post(self, path: str, body: dict[str, Any], limit: float) -> dict[str, Any]:
         headers = {"Authorization": f"Bearer {self.secret}"} if self.secret else {}
@@ -335,9 +336,6 @@ def converse(job: "Job", agent: "Agent", inputs: Names) -> Names:
         outcome.update(status=status, error=str(problem))
         raise
     finally:
-        keep = getattr(job.model, "keep", None)
-        if keep:
-            keep(name, messages, functions, outcome)
         if job.remember:
             job.remember(agent, f"run {job.run_id} | {'/'.join(job.path) or agent.name}", outcome)
 
@@ -372,9 +370,8 @@ def take_turn(
     turn: int,
     messages: list[Message],
 ) -> Names | None:
-    """Do the tool calls of one turn and add each reply to messages. Returns the answer when the model gave it.
-
-    A call that fails is told to the model, so it can try again. A stop or give_up ends the conversation."""
+    """Do one turn's calls and add each reply to messages. Returns the answer when the model gave it.
+    A failed call is told to the model so it can try again; a stop or give_up ends the conversation."""
     pictures = []
     for call in calls:
         job.left()

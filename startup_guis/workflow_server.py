@@ -246,8 +246,6 @@ class ServerWindow(QMainWindow):
             return int(text)
         return text or None
 
-    # the config
-
     def load(self, path: str | Path) -> None:
         try:
             raw = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
@@ -454,8 +452,6 @@ class ServerWindow(QMainWindow):
             f"Microscope connected: {name}" if name else reply.get("problem") or "No microscope"
         )
         self.show_rows()
-
-    # the server process
 
     def start(self) -> None:
         if not self.validate():

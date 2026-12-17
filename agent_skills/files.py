@@ -48,7 +48,7 @@ class SkillFolder:
         return found
 
     def paths(self) -> dict[str, Path]:
-        """Each skill file by its name. Raises when two files have one name."""
+        """Raises when two files have one name."""
         found = self.files()
         twice = [name for name, paths in found.items() if len(paths) > 1]
         if twice:
@@ -85,9 +85,8 @@ class SkillFolder:
             raise ValueError(f"{path}: the header must say name: {path.stem}")
         if not isinstance(spec.get("description", ""), str):
             raise ValueError(f"{path}: description must be text; put it in quotes")
-        above = self.split(text.replace("\r\n", "\n"))[
-            0
-        ].rstrip()  # so the marker a first run adds changes nothing
+        # rstrip, so the marker a first run adds changes nothing
+        above = self.split(text.replace("\r\n", "\n"))[0].rstrip()
         return Skill(spec, timeline, hashlib.sha256(above.encode()).hexdigest(), path)
 
     def split(self, text: str) -> tuple[str, str]:
@@ -101,16 +100,14 @@ class SkillFolder:
         return (text, "") if at < 0 else (text[:at], text[at + len(self.marker) :])
 
     def parse(self, text: str) -> tuple[Spec, list[str]]:
-        """The agent spec and the timeline lines of one file."""
         above, tail = self.split(text.replace("\r\n", "\n"))
         lines = above.split("\n")
         end = 1 + [line.rstrip() for line in lines][1:].index(FENCE)
         header = yaml.safe_load("\n".join(lines[1:end])) or {}
         if not isinstance(header, dict) or "skill" in header:
             raise ValueError("the header must be keys and values, and the skill text goes below it")
-        header = {
-            key: value for key, value in header.items() if value is not None
-        }  # an empty line says nothing
+        # an empty line says nothing
+        header = {key: value for key, value in header.items() if value is not None}
         body = "\n".join(lines[end + 1 :])
         timeline = [line for line in tail.split("\n") if line.startswith("- ")]
         return {**header, "skill": body.strip()}, timeline
@@ -161,9 +158,8 @@ class SkillFolder:
         with self.lock:
             text = path.read_text(encoding="utf-8-sig").replace("\r\n", "\n")
             start = "" if text.endswith("\n") else "\n"
-            if (
-                self.split(text)[0] == text
-            ):  # a file written by hand: the line must not become part of the skill
+            # a file written by hand: the line must not become part of the skill
+            if self.split(text)[0] == text:
                 start += f"\n{self.marker}\n"
             with path.open("a", encoding="utf-8", newline="\n") as file:
                 file.write(start + line + "\n")
