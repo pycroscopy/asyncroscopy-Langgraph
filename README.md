@@ -1,6 +1,6 @@
 # workflow_server
 
-A library of microscope workflows that agents extend, served over MCP to any instrument's MCP server.
+A library of microscope workflows, served to agents over MCP.
 
 A workflow is a graph of steps. It is stored as JSON in a SQLite database and runs as a LangGraph. A node of the graph is one of these:
 
@@ -14,21 +14,6 @@ A workflow without agents runs the same steps every time, without a language mod
 
 The library holds only workflows that have been proven: each passed a task's judge on every seed without an error. Agents write drafts, which use the proven workflows as parts, and a draft joins the library only when it proves itself. See [The library holds only proven workflows](#the-library-holds-only-proven-workflows).
 
-[OUTLINE.md](OUTLINE.md) says what each module does.
-
-## How it fits together
-
-![The user works through a GUI, CLI, LLM agent, Jupyter notebook or Python script. These reach the workflow MCP server and the MCP server, which drive the microscope through PyTango devices for the scan, stage, microscope, aberration corrector and EELS. Data goes back to the user through a Tiled data server.](docs/images/system_overview.png)
-
-The workflow MCP server sits between the user's interfaces and the microscope. With [asyncroscopy](https://github.com/pycroscopy/asyncroscopy), which serves two digital twins and a physical ThermoFisher Spectra 300 over MCP, the microscope's parts are PyTango devices, so the control does not depend on the vendor. Acquired data goes to a Tiled data server and back to the user and the agent.
-
-![Inside the workflow MCP server: the Author, Run and Search tools; workflows stored in SQLite; a run queue that feeds the LangGraph engine; domain-specific agents and nested LangGraphs as nodes; and roles and tools that reach the instrument through a direct adapter or other MCP servers through an MCP adapter.](docs/images/workflow_server.png)
-
-- The server offers three groups of tools: write a workflow (Author), run it (Run) and find a workflow (Search). Workflows are stored in SQLite.
-- Runs go through a run queue to the LangGraph engine.
-- The engine runs domain-specific agents and nested workflows as nodes.
-- Roles and tools reach the instrument's own API through a direct adapter, or other MCP servers through an MCP adapter.
-
 ## Install
 
 ```
@@ -37,7 +22,7 @@ pip install -e ".[gui]"
 pip install -e ".[notebooks]"
 ```
 
-The second line adds the workflow server window. The third adds what the notebooks need to run in an editor such as VS Code. To open them in a browser, install `jupyterlab` too. The EDMORE twin's AutoScript client comes with EDMORE. Do not add it to this repository.
+The second line adds the workflow server window. The third adds what the notebooks need. The EDMORE twin's AutoScript client comes with EDMORE. Do not add it to this repository.
 
 ## Configure
 
@@ -56,11 +41,10 @@ agent: {model: gemma4:31b}
 search: {model: nomic-embed-text}
 ```
 
-- `servers`: an AutoScript microscope or simulator by `autoscript: HOST:PORT`, or MCP servers by `url`. A server that refuses streamable HTTP, such as pyTEMlib serving SSE at `/mcp`, is tried again over SSE. AutoScript directly is the fastest, because each role is one call. The MCP servers of EDMORE and asyncroscopy give the same workflows through their tools. Every server listed is connected when it is running and skipped when it is not, and the next call tries again; `enabled: false` leaves one out. `exclude` hides tools by name. `token_env` names an environment variable that holds a token. `scan_size` is for a microscope that scans at one size only and has no tool to change it, such as the Spectra 300 (`configs/spectra300.yaml`): every scan is taken at that size, whatever size a workflow asks for, and its `pixel_m` gives the true pixel size.
+- `servers`: an AutoScript microscope or simulator by `autoscript: HOST:PORT`, or MCP servers by `url`. A server that refuses streamable HTTP, such as pyTEMlib serving SSE at `/mcp`, is tried again over SSE. AutoScript directly is the fastest, because each role is one call. The MCP servers of EDMORE and asyncroscopy give the same workflows through their tools. Every server listed is connected when it is running and skipped when it is not, and the next call tries again; `enabled: false` leaves one out. `exclude` hides tools by name. `token_env` names an environment variable that holds a token.
 - `microscope`: the server whose tools become the roles. The tools of a second microscope are not offered, so one workflow cannot drive two instruments.
 - `app`: the Angstrom database. When it is set, the servers saved in Angstrom are connected too.
-- `log`: the folder for the log. The default is the folder `logs` beside the library file. See [The log](#the-log).
-- `agent`: the model for agent nodes. A `url` that ends in `/v1` is an OpenAI-compatible server; the default is Ollama on this computer. `key_env` names the variable that holds a key. For Claude at `https://api.anthropic.com/v1`, `workspace` sends a workspace ID.
+- `agent`: the model for agent nodes. A `url` that ends in `/v1` is an OpenAI-compatible server; the default is Ollama on this computer. `key_env` names the variable that holds a key.
 - `search`: the embedding model for `find_nodes`. Without it, the search uses words only and says so.
 
 ## Start the workflow server
@@ -71,7 +55,7 @@ Start the microscope first, from its own repository: the EDMORE twin (`python -m
 python startup_scripts/workflow_server.py --yaml configs/autoscript.yaml
 ```
 
-It starts the workflow MCP server at `http://127.0.0.1:8006/mcp`. `startup_guis/workflow_server.py` does the same in a window: choose the microscope, check its address and the model, and press Start. **More settings** shows the rest of the config, and the connected servers and their roles.
+It starts the workflow MCP server at `http://127.0.0.1:8006/mcp`. `startup_guis/workflow_server.py` does the same in a window: it edits the config, starts and stops the server, and shows the connected servers and their roles.
 
 ## Use it from the GUI
 
@@ -104,7 +88,7 @@ workflow_server --config configs/autoscript.yaml run tem_autofocus
 workflow_server --config configs/autoscript.yaml serve
 ```
 
-The database is `~/.workflow_server/workflows.db`, or `WORKFLOW_SERVER_DB`. It keeps every proven version of every workflow, every run, the fixes that worked and the tries that failed. `run`, `export`, `receipt` and `prove` also see the workflows in `workflow_server/workflows/` that are not proven yet. `serve` keeps the agents' drafts in `workflows.drafts.db`, next to the library. It also serves the workflows in `workflow_server/workflows/` that are not proven yet, as drafts; their cards say `proven: no`.
+The database is `~/.workflow_server/workflows.db`, or `WORKFLOW_SERVER_DB`. It keeps every proven version of every workflow, every run, the fixes that worked and the tries that failed. `run`, `export`, `receipt` and `prove` also see the workflows in `workflow_server/workflows/` that are not proven yet. `serve` keeps the agents' drafts in `workflows.drafts.db`, next to the library.
 
 ## The library holds only proven workflows
 
@@ -116,7 +100,7 @@ workflow_server prove tem_autofocus --file my_autofocus.json --challenges ../MLM
 ```
 
 - A clean pass admits the workflow and every workflow it uses, with the proof. The proof names the judge's bench, such as `edmore-twin`.
-- Any other result is kept as a failed try: the workflow and what the judge measured on each seed. The next try does not start again. `proving.improve` puts the best failed draft back under its name and tells the model how far each seed ended from the limit and which versions did no better. The model patches that draft into a new version. This also works in a later session. `find_nodes` shows the failed tries that match the search.
+- Any other result is kept as a failed try: what the workflow's nodes were and the errors the judge saw. `find_nodes` shows the failed tries that match the search, and the notebooks give them to the model, so the next try does not repeat them. A failed try is a note, not a workflow.
 - A proven workflow that fails when it is proved again loses its proof, and the library stops serving it.
 - A proven workflow that other proven workflows use keeps its version, because their proofs were for that version. A change to it must take a new name.
 - A new library admits each shipped workflow whose proof in `workflow_server/proofs.json` still matches it. `prove --ship` writes that proof, for a shipped workflow that passed unchanged. A shipped workflow whose JSON changed must be proved again.
@@ -141,13 +125,10 @@ Challenge 3.13 takes one Python file per task, which may use only AutoScript, nu
 
 ```
 workflow_server export skills
-workflow_server export handin --flat
-python -m mlm3.skills ../asyncroscopy-Langgraph/handin --seeds 5 --first-seed 100
+python -m mlm3.skills skills --seeds 5
 ```
 
-In `skills/` the files are sorted into `tem` and `stem`, as in `workflow_server/workflows/`. The folders limit nothing: one workflow can use both modes, and the microscope changes between them during the run.
-
-The scorer reads only the files directly in the folder it is given, so it finds nothing in `skills/`. `--flat` writes all five files into one folder: that folder is the one to hand in. The last line is the organisers' scorer; run it in their repository. Each file holds the workflow's JSON, the library's roles, expressions and steps, the direct AutoScript scope and `walk_workflow.Runner`, which runs a workflow without LangGraph. The files are copied together in a fixed order, and nothing in them is written by a model. `skills/export.json` lists the hash of each file and of each source.
+The second line is the organisers' scorer; run it in their repository. Each file holds the workflow's JSON, the library's roles, expressions and steps, the direct AutoScript scope and `walk_workflow.Runner`, which runs a workflow without LangGraph. The files are copied together in a fixed order, and nothing in them is written by a model. `skills/export.json` lists the hash of each file and of each source.
 
 - Agents and tools of other servers are refused, because a skill file runs alone.
 - Only a microscope whose server calls itself a twin is accepted.
@@ -178,33 +159,15 @@ The folder has `scorer_output.json`, `skill.py`, `provenance.json`, `README.md` 
 
 ## Let a model write a task workflow
 
-`benchmarks/factory.py` runs a seven-stage factory for a challenge task. A model writes a workflow through the library server, and the factory exports it. The organisers' scorer then checks the file on development seeds, and the factory sends the results of the best candidate back for the model to improve, up to 8 candidates. A candidate that passes every development seed is frozen and scored once on the holdout seeds 101–105. On 15 December the factory's tem_autofocus, written by Gemma 4 31B, passed all five holdout seeds; see `benchmarks/RESULTS.md`.
+`benchmarks/factory.py` runs the seven-stage factory of OUTLINE.md for a challenge task. A model writes a workflow through the library server, and the factory exports it. The organisers' scorer then checks the file on development seeds, and the factory sends the results back for repair, up to 8 candidates. A candidate that passes every development seed is frozen and scored once on the holdout seeds 101–105. On 15 December the factory's tem_autofocus, written by Gemma 4 31B, passed all five holdout seeds; see `benchmarks/RESULTS.md`.
 
 ## Notebooks
 
-`notebooks/` goes end to end for the challenge tasks, one notebook per task: `01_tem_autofocus`, `02_eucentric_height`, `03_center_c2_aperture`, `04_find_particles` and `05_raster_count`. In each, a model (Ollama, as in the Angstrom setup, or any OpenAI-compatible API with a key) gets the task in plain words, guidance for the task and only the workflow server's draft tools: it can search, read and save a draft, but not run it. You review the saved graph, and then the notebook exports it and the organisers' scorer scores the file on the EDMORE twin, with a plain reason for each seed (`workflow_server/notebook.py`). The model then gets those results and its best draft so far for one repair (`REPAIRS`).
-
-The notebooks share one library, `outputs/library.db`, that lasts between runs. If it has a workflow proven for the task, the notebook scores it again and uses it. A workflow is proven, frozen and admitted when every seed passes without an error and, for an alignment, at least one seed started outside tolerance. A failed score is kept as a try, so a later run starts from the best draft. Set `FROM_SCRATCH = True`, or the environment variable `WORKFLOW_SERVER_FROM_SCRATCH=1`, to hide the proven workflows for the task, so the model must build its own. Each notebook saves a record and any frozen skill file to `outputs/notebooks/`.
+`notebooks/` goes end to end for the challenge tasks, one notebook per task: `01_tem_autofocus`, `02_eucentric_height`, `03_center_c2_aperture`, `04_find_particles` and `05_raster_count`. In each, a model (Ollama, as in the Angstrom setup, or any OpenAI-compatible API with a key) gets the task in plain words and only the workflow server's tools, writes and runs the workflow, and the organisers' scorer scores the exported skill file on the EDMORE twin. The notebooks share one library, `outputs/library.db`, that lasts between runs. If it has a workflow proven for the task, the notebook proves it again and uses it. If not, the model writes one, with the failed tries of earlier runs in its request, for up to 3 tries; a clean pass on every seed admits it. Set `FROM_SCRATCH = True`, or the environment variable `WORKFLOW_SERVER_FROM_SCRATCH=1`, to hide the proven workflows for the task, so the model must build its own. Each notebook saves a record to `outputs/notebooks/`.
 
 Choose the model in the first code cell. Set `TWIN_AUTOSCRIPT` (default `127.0.0.1:7524`) and `MLM3_CHALLENGES` (default `../../MLM3_Challenges`) before you start Jupyter, or edit the same cell.
 
-`compare_servers` runs one shipped workflow unchanged on each server in its list: AutoScript direct, EDMORE MCP and asyncroscopy MCP. Set `TASK` to choose the workflow. It is not scored. It shows that a workflow does not depend on how the microscope is reached. A server that lacks a role the workflow needs is named with the missing roles, and the workflow does not start there.
-
-## The log
-
-The server, the command line and the notebooks write a log, one file a day. Each line is one JSON object with `time`, `event`, `seconds` and, when something failed, `error`. The events are:
-
-- `model`: one call of a model, with `tokens_read`, `tokens_written` and the tools it called. The counts come from the model server.
-- `tool`: one call of a tool of this server, with its arguments.
-- `node`: one node of a run, or one tool call of an agent node.
-- `run`: one whole run, with its status, outputs, role calls and the tokens of its agents.
-- `conversation`: one model that writes workflows, from its task to its report, with its tokens.
-
-Lines that belong to a run have its `run_id`, and lines of a model that writes have its `conversation`. The log holds no images, and cuts values longer than 2000 characters. This adds up the latest day:
-
-```
-python -m workflow_server --config configs/autoscript.yaml log
-```
+Each task also has an MCP notebook, such as `01_tem_autofocus_mcp`. It runs the task's shipped workflow unchanged on each server in its list: AutoScript direct, EDMORE MCP and asyncroscopy MCP. It is not scored. It shows that a workflow does not depend on how the microscope is reached. A server that lacks a role the workflow needs is named with the missing roles, and the workflow does not start there.
 
 ## Safety
 
