@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any, Iterable
 from ..core.roles import TextEnum
 from ..core.scope import plain
 from ..core.walk_workflow import RunRecord, RunStatus, Spec
-from ..graph.graph import Agent, Entry, entry, is_agent
+from ..graph.graph import Agent, Entry, Workflow, entry, is_agent
 from ..graph.graph_checks import close_to
 from ..library import units
 from ..library.library import Author, Library, Row
@@ -358,6 +358,13 @@ def build_draft(
     """The draft as a workflow or agent, and its problems. A patch is merged into the latest version first."""
     try:
         workflow = entry(library.merged(name, spec) if exists else {"name": name, **spec}, library)
+        defaults = workflow.wired_defaults() if isinstance(workflow, Workflow) else {}
+        if defaults:
+            inputs = {
+                key: {**rule, "default": defaults[key]} if key in defaults else rule
+                for key, rule in workflow.inputs.items()
+            }
+            workflow = entry({**workflow.spec, "inputs": inputs}, library)
         bad = workflow.problems() or (
             library.breaks(workflow) if exists and not library.is_shipped(name) else []
         )

@@ -453,6 +453,33 @@ class Workflow(Entry):
     def own_tools(self) -> set[str]:
         return {node[NodeKind.TOOL] for node in self.nodes.values() if NodeKind.TOOL in node}
 
+    def wired_defaults(self) -> dict[str, Any]:
+        """Defaults for inputs that have none but go whole, as {inputs.x}, into a node input that has one."""
+        found: dict[str, Any] = {}
+        if not isinstance(self.nodes, dict) or not isinstance(self.inputs, dict):
+            return found
+        for node in self.nodes.values():
+            if not isinstance(node, dict):
+                continue
+            given = node.get("with")
+            if not isinstance(given, dict):
+                continue
+            try:
+                takes = self.ports(node)[0]
+            except (KeyError, TypeError, ValueError):
+                continue
+            for key, value in given.items():
+                name = value[len("{inputs.") : -1] if isinstance(value, str) else ""
+                rule = self.inputs.get(name)
+                if (
+                    value == f"{{inputs.{name}}}"
+                    and isinstance(rule, dict)
+                    and "default" not in rule
+                    and "default" in takes.get(key, {})
+                ):
+                    found.setdefault(name, takes[key]["default"])
+        return found
+
     def ports(self, node: Spec) -> tuple[Rules, Rules]:
         """The rules of what a node takes and what it gives."""
         known = survey_ports(node) or base_ports(node)

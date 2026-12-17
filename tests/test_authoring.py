@@ -394,3 +394,21 @@ def test_bare_expressions_in_json_text_get_their_quotes(text, wanted):
 def test_an_object_with_bare_keys_is_not_taken_for_an_expression():
     with pytest.raises(ValueError, match="not valid JSON"):
         unpack('{"with": {size: 64}}', "spec")
+
+
+def test_an_input_passed_whole_to_a_port_takes_that_ports_default():
+    from workflow_server.authoring.authoring import build_draft
+    from workflow_server.library.library import Drafts, Library
+
+    library = Drafts(Library(":memory:"), shipped=True)
+    spec = {
+        "description": "Sweep the focus.",
+        "inputs": {"size": {"type": "integer", "unit": "px"}, "count": {"type": "integer"}},
+        "nodes": {
+            "sweep": {"workflow": "focus_sweep", "with": {"size": "{inputs.size}", "count": "{inputs.count}"}}
+        },
+    }
+    workflow, problems = build_draft(library, "my_sweep", spec, None)
+    assert not problems
+    assert workflow.inputs["size"]["default"] == 512 and workflow.inputs["count"]["default"] == 9
+    assert workflow.wired_defaults() == {}
