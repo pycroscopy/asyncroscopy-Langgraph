@@ -353,6 +353,11 @@ def manage(
         return fail(f"{manual_name} is the manual's name", "choose another name")
     if skills and library.writable:
         skills.sync(library)  # a person may have changed a skill file since; work on what is on disk
+    if not name and action in (Action.PATCH, Action.DELETE):
+        return fail(
+            f"name is missing: give name, the workflow to {action}",
+            f"call draft_workflow {action} again with name",
+        )
     if action == Action.DELETE:
         return remove(library, name)
     exists = library.latest(name)

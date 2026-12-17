@@ -134,6 +134,15 @@ def test_check_saves_nothing_and_patch_merges(library, sweep):
     ]
 
 
+def test_patch_and_delete_without_a_name_say_the_name_is_missing(library, sweep):
+    authoring.manage(library, "create", "", sweep)
+    change = {"nodes": {"shot": {"act": "acquire.image", "with": {"size": 128}}}}
+    for action, spec in (("patch", change), ("delete", None)):
+        reply = authoring.manage(library, action, "", spec)
+        assert reply["problems"] == [f"name is missing: give name, the workflow to {action}"], reply
+    assert library.latest("contrast_sweep")["version"] == 1
+
+
 def test_a_used_workflow_is_protected(library, sweep):
     authoring.manage(library, "create", "", sweep)
     outer = {

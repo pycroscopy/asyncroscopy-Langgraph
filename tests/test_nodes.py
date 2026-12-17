@@ -761,6 +761,34 @@ def test_a_number_that_is_not_finite_fails_the_node(library, scope):
     assert "finite" in library.workflow("nan").run(scope)["error"]
 
 
+def test_an_output_of_the_wrong_type_is_found_before_the_run(library):
+    spread = {"step": "spread", "with": {"centre": 1, "span": 1, "count": 3}}
+    wrong = chain(
+        "wrong_type",
+        {
+            "s": spread,
+            "p": {"step": "pick", "with": {"rows": "{s.values}", "name": "{s.values}", "kind": "highest"}},
+        },
+        inputs={"label": {"type": "list", "default": []}},
+    )
+    problems = authoring.manage(library, "check", "", wrong)["problems"]
+    assert problems == ["node p name must be string, but {s.values} gives a list"], problems
+    wrong["nodes"]["p"]["with"]["name"] = "{inputs.label}"
+    problems = authoring.manage(library, "check", "", wrong)["problems"]
+    assert problems == ["node p name must be string, but {inputs.label} gives a list"], problems
+    # a number may become a whole number, any is unknown before the run, and a sum is not one output
+    right = chain(
+        "right_type",
+        {
+            "s": spread,
+            "c": {"step": "calculate", "with": {"value": 2}},
+            "t": {"step": "spread", "with": {"centre": "{s.step}", "span": "{c.value}", "count": "{s.step}"}},
+            "u": {"step": "spread", "with": {"centre": "{s.step + 1}", "span": 1, "count": 3}},
+        },
+    )
+    assert authoring.manage(library, "check", "", right)["ok"]
+
+
 def test_agent_tools_may_not_share_a_name(library, sweep):
     library.create(sweep)
     library.create({**sweep, "name": "answer"})

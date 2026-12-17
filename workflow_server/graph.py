@@ -4,6 +4,7 @@ An Entry wraps the JSON of one workflow or agent, its spec. problems() lists wha
 which is walk_workflow.Runner with LangGraph, agents and the tools of other servers added.
 """
 
+import ast
 import hashlib
 import json
 import re
@@ -17,7 +18,7 @@ from . import event_log, file_steps  # noqa: F401  (registers save_image)
 from . import steps as step_module
 from .agents import converse
 from .event_log import Event
-from .expressions import expressions_in, fill, references
+from .expressions import expressions_in, fill, is_expression, parse, references
 from .graph_checks import (
     Link,
     arrows,
@@ -29,7 +30,7 @@ from .graph_checks import (
     reach,
     rule_problems,
 )
-from .roles import ScopeError, ValueType, check_args, check_value, roles
+from .roles import Rule, ScopeError, ValueType, check_args, check_value, roles, types
 from .tools import tool_inputs, tool_outputs
 from .walk_workflow import END as LAST
 from .walk_workflow import START as FIRST
@@ -572,10 +573,41 @@ class Workflow(Entry):
             elif name in self.sound:
                 bad += self._read_problems(name, first)
                 early = at in reach(FIRST, links, without=name) or (name == at and not after)
+            else:
+                bad += self._type_problems(f"node {name} {key}", given[key], rule)
                 if early and not inside_first:
                     read = f"{name}.{first}" if first else name
                     bad.append(f"{name} may not have run yet; use first({read}, another value)")
         return [f"{where}: {problem}" for problem in bad]
+    def _type_problems(self, where: str, value: Any, rule: Rule) -> list[str]:
+        """What a run would refuse: value is one whole output or input, as "{node.output}", whose type the rule does
+        not take. Only the types check_value enforces are compared, and a number may still be a whole number."""
+        given = self._source_rule(value[1:-1]).get("type") if is_expression(value) else None
+        wanted = rule.get("type")
+        if given is None or given == wanted or given not in types or wanted not in types:
+            return []
+        if {given, wanted} <= {ValueType.NUMBER, ValueType.INTEGER}:
+            return []
+        article = "an" if str(given)[0] in "aeiou" else "a"
+        return [f"{where} must be {wanted}, but {value} gives {article} {given}"]
+
+    def _source_rule(self, text: str) -> Rule:
+        """The rule of the node output or workflow input that the expression text is exactly, or {}."""
+        try:
+            tree = parse(text)
+        except ValueError:
+            return {}
+        if not (isinstance(tree, ast.Attribute) and isinstance(tree.value, ast.Name)):
+            return {}
+        owner, field = tree.value.id, tree.attr
+        if owner == "inputs":
+            rule = self.inputs.get(field)
+        elif owner in self.sound:
+            rule = self.ports(self.sound[owner])[1].get(field)
+        else:
+            rule = None
+        return rule if isinstance(rule, dict) else {}
+
 
     def _read_problems(self, name: str, output: str | None) -> list[str]:
         """What is wrong with reading an output of the node called name."""
