@@ -34,21 +34,21 @@
   ]
  },
  "find_particles": {
-  "export_hash": "8493d7a1eedf9ac797003a50ca5d669930ceb86fa22ee5c420b45b1e6ae98b56",
+  "export_hash": "30bafbd8ed25af882365a938e903975dde2b6c903d63879ade65276a683a6c3a",
   "sources": {
    "workflow_server/challenge.py": "6fdce788d0c0ea95690b167892b773bf971e43d67c054a12de556e63d1a5e620",
    "workflow_server/expressions.py": "d44e99163fc9587647c4887755f622842c27cc8575936c5d6c05861c0036c970",
-   "workflow_server/particle_scope.py": "72d86e8f7365c1bdbc55e5df99c6e7bc760825f576020c4e07467816ac9fa1c1",
-   "workflow_server/particle_survey.py": "bec4d6fcb6feafd4df95f2bea7f01b897ae75000cfcb3a9d43b04f731ef314c7",
+   "workflow_server/image_nodes.py": "b6709994b46ad60f57c2e9406267e7b93d5b6fe0c0e6d319639128887fc3b8dd",
+   "workflow_server/particle_scope.py": "4c019c4e8e08213bb0302b0734d5bacff4956e2bc32bb03c731adde52ad2959e",
+   "workflow_server/particle_survey.py": "d6c40ab07a8c4dd16f4635de358706b511d8394cbeae3ecaad3f3dcb24d86134",
    "workflow_server/roles.py": "4a02f8766a373842af421f07e2d27b60ddc5191966be60fb3c318b9158c32ce3",
    "workflow_server/scope.py": "b754124447af53a8f640203b3f21b229812c712129fbe5d70b1684c4a8b4d70b",
    "workflow_server/steps.py": "a3af189fae83bf329c20161c751bb1c267531480ab549a87c29a8c3b349ca05f",
-   "workflow_server/tem_camera.py": "e1fbd5ddbc30972d13e20b5e9893a6f495146922230d67913fd61ae3cff15c31",
    "workflow_server/walk_workflow.py": "838a416d1c51efc9551acc3b67299fd660ea5017a829c999b01b02a1e2c3d254"
   },
   "task": "find_particles",
   "workflow": "find_particles",
-  "workflow_hash": "b682624a8914c8bdb3e1c172515443449cc4ff5e5b0cee9f35a486e0cf8039b2",
+  "workflow_hash": "e604335b9de70401b2982c1775e460568d0144f177e464011c25375b9dfba502",
   "workflows": [
    "find_particles"
   ]

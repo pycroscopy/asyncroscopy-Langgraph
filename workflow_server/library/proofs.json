@@ -96,7 +96,7 @@
   "workflow": "eucentric_height"
  },
  "find_particles": {
-  "hash": "b682624a8914c8bdb3e1c172515443449cc4ff5e5b0cee9f35a486e0cf8039b2",
+  "hash": "e604335b9de70401b2982c1775e460568d0144f177e464011c25375b9dfba502",
   "verdict": {
    "bench": "edmore-twin",
    "problems": [],
@@ -105,46 +105,46 @@
      "clean": true,
      "error": "",
      "measured": {
-      "f1": 0.912442396313364,
-      "found": 223,
-      "matched": 198,
-      "true": 211
+      "f1": 0.9276807980049876,
+      "found": 204,
+      "matched": 186,
+      "true": 197
      },
-     "miss": 0.219,
+     "miss": 0.181,
      "passed": true,
-     "seconds": 16.5,
+     "seconds": 23.4,
      "seed": 1
     },
     {
      "clean": true,
      "error": "",
      "measured": {
-      "f1": 0.9775678866587957,
-      "found": 417,
-      "matched": 414,
-      "true": 430
+      "f1": 0.8748663101604277,
+      "found": 500,
+      "matched": 409,
+      "true": 435
      },
-     "miss": 0.056,
+     "miss": 0.313,
      "passed": true,
-     "seconds": 14.7,
+     "seconds": 24.0,
      "seed": 2
     },
     {
      "clean": true,
      "error": "",
      "measured": {
-      "f1": 0.8742004264392323,
-      "found": 247,
-      "matched": 205,
-      "true": 222
+      "f1": 0.891041162227603,
+      "found": 207,
+      "matched": 184,
+      "true": 206
      },
-     "miss": 0.314,
+     "miss": 0.272,
      "passed": true,
-     "seconds": 14.3,
+     "seconds": 23.5,
      "seed": 3
     }
    ],
-   "score": 0.9518773135906928,
+   "score": 0.9269749716757647,
    "task": "find_particles"
   },
   "workflow": "find_particles"
