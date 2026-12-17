@@ -641,6 +641,7 @@ class Drafts(Library):
             str, dict[str, Any]
         ] = {}  # the latest cards from the agent_skills server, by name
         self.broken_skills: dict[str, str] = {}  # skill files that could not be read, and why, by name
+        self.skills_lock = threading.Lock()  # two syncs at once would delete the same drafts
         super().__init__(path, seed=False)
         self.home = library.home
         if shipped:
@@ -686,6 +687,10 @@ class Drafts(Library):
                 self._store(entry(spec, book).check(), guide, Author.SHIPPED, "")
 
     def add_skills(self, cards: list[dict[str, Any]], broken: dict[str, str] | None = None) -> list[str]:
+        with self.skills_lock:
+            return self._add_skills(cards, broken)
+
+    def _add_skills(self, cards: list[dict[str, Any]], broken: dict[str, str] | None = None) -> list[str]:
         """Make the skill drafts match the files: store each skill whose spec is new here, keeping its guide, and take
         out each skill whose file is gone. broken holds the files that could not be read; their drafts stay as they were.
 

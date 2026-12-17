@@ -186,13 +186,15 @@ class Link:
         }
 
     def alive(self) -> bool:
+        """Whether the server still answers with the tools this link read. Ping is not used: FastMCP 4 servers do
+        not know it, and the client reports a 404 as the same "method not found"."""
         if not self.thread.is_alive():
             return False
         try:
-            asyncio.run_coroutine_threadsafe(self.client.ping(), self.loop).result(5)
-            return True
+            listing = asyncio.run_coroutine_threadsafe(self.client.list_tools(), self.loop).result(5)
         except Exception:
             return False
+        return {tool.name: tool for tool in listing} == self.offered  # a changed tool means a restarted server
 
     def close(self) -> None:
         if self.thread.is_alive():

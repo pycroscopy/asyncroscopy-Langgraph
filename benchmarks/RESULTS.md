@@ -16,6 +16,18 @@ The files scored in this table had these hashes: tem_autofocus 007b6037974b, euc
 
 On 16 December the files were exported again, because one run can now change between TEM and STEM in both directions. They scored 0.762 on development seeds 1–3 on a fresh twin: every seed passed except the three of find_particles. Their hashes (`skills/export.json`): tem_autofocus ffcc8a919705, eucentric_height 6e2a9f2e637c, center_c2_aperture f96ef94bcd54, find_particles 0ac8d9a0afad, raster_count 3c1bef19b666.
 
+On 16 December, late, the files were scored again with the organisers' newest scorer (MLM3_Challenges `2286959`: same start for a seed whatever ran before, defocus readback 0 at the start, C2 task with the beam on the C2 lens axis). The files came from `workflow_server export --flat`, one folder as the scorer reads it, and ran on a fresh twin on the seeds the README asks for, 100–104. Score 0.764:
+
+| Task | Passed | Mean time | Result |
+|---|---|---|---|
+| tem_autofocus | 5 of 5 | 11.4 s | end defocus within 5 nm (limit 50 nm) |
+| eucentric_height | 5 of 5 | 9.5 s | end error within 0.023 um (limit 0.5 um) |
+| center_c2_aperture | 5 of 5 | 19.4 s | end metric 0.0003–0.002 (limit 0.01) |
+| find_particles | 0 of 5 | 12.0 s | F1 0.00–0.07: about the right number found, almost none matched |
+| raster_count | 5 of 5 | 16.3 s | count error 0.4–7.8 % (limit 15 %) |
+
+The scorer warned that the local EDMORE twin ignores the stage-calibration reset (EDMORE PR #12 is missing), so the start of find_particles and raster_count depended on the tasks that ran before them. The organisers' twin has the reset. Hashes: tem_autofocus a937472c5b61, eucentric_height 11d0d6584728, center_c2_aperture 54374e53052b, find_particles fc0a9dc88c8e, raster_count 325e6ff01dd7. Seeds 101–104 are also in the factory's holdout range; these files are the shipped workflows, not factory candidates.
+
 The raster_count misses in the table counted 16 and 18 % low; the limit is 15 %. find_particles still fails for the reason below.
 
 `tests/test_export.py` runs every task through LangGraph and through its file, on two copies of a fake microscope. The role calls and outputs are the same. It also checks that `skills/` matches the source.

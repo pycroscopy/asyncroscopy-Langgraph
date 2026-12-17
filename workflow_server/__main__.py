@@ -13,7 +13,7 @@ from typing import Any, Callable, Sequence
 from . import authoring, event_log, run_receipts, server
 from .agents import Model
 from .challenge import Task
-from .export import export, mode_folder, score
+from .export import export, score, skill_path
 from .graph import run
 from .library import Author, Drafts, Library
 from .node_cards import FoundKind, say, tests
@@ -102,8 +102,8 @@ def serve_agents(desk: Desk) -> int:
 
 def export_skills(desk: Desk) -> int:
     tasks = [Task(task) for task in desk.args.task or Task]
-    for report in export(desk.args.dir, tasks, desk.drafts):
-        file = Path(desk.args.dir) / mode_folder(report.task) / f"{report.task}.py"
+    for report in export(desk.args.dir, tasks, desk.drafts, desk.args.flat):
+        file = skill_path(desk.args.dir, report.task, desk.args.flat)
         print(
             f"{file}  workflow {report.workflow} {report.workflow_hash[:12]}  file {report.export_hash[:12]}"
         )
@@ -288,6 +288,9 @@ def add_commands(parser: argparse.ArgumentParser) -> None:
 
     export = command("export", export_skills, "write standalone skill files for challenge 3.13, one per task")
     export.add_argument("dir", nargs="?", default="skills")
+    export.add_argument(
+        "--flat", action="store_true", help="all files in dir itself, not in tem and stem: the folder to hand in"
+    )
     export.add_argument(
         "--task",
         action="append",

@@ -141,13 +141,13 @@ Challenge 3.13 takes one Python file per task, which may use only AutoScript, nu
 
 ```
 workflow_server export skills
-python -m mlm3.skills skills/tem --seeds 5 --tasks tem_autofocus eucentric_height center_c2_aperture
-python -m mlm3.skills skills/stem --seeds 5 --tasks find_particles raster_count
+workflow_server export handin --flat
+python -m mlm3.skills ../asyncroscopy-Langgraph/handin --seeds 5 --first-seed 100
 ```
 
-The files are sorted into `tem` and `stem`, as in `workflow_server/workflows/`. The folders limit nothing: one workflow can use both modes, and the microscope changes between them during the run.
+In `skills/` the files are sorted into `tem` and `stem`, as in `workflow_server/workflows/`. The folders limit nothing: one workflow can use both modes, and the microscope changes between them during the run.
 
-The last two lines are the organisers' scorer; run them in their repository. The scorer reads one flat folder, so for one total score copy the five files into one. Each file holds the workflow's JSON, the library's roles, expressions and steps, the direct AutoScript scope and `walk_workflow.Runner`, which runs a workflow without LangGraph. The files are copied together in a fixed order, and nothing in them is written by a model. `skills/export.json` lists the hash of each file and of each source.
+The scorer reads only the files directly in the folder it is given, so it finds nothing in `skills/`. `--flat` writes all five files into one folder: that folder is the one to hand in. The last line is the organisers' scorer; run it in their repository. Each file holds the workflow's JSON, the library's roles, expressions and steps, the direct AutoScript scope and `walk_workflow.Runner`, which runs a workflow without LangGraph. The files are copied together in a fixed order, and nothing in them is written by a model. `skills/export.json` lists the hash of each file and of each source.
 
 - Agents and tools of other servers are refused, because a skill file runs alone.
 - Only a microscope whose server calls itself a twin is accepted.

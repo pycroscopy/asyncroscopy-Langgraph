@@ -622,3 +622,80 @@ def test_an_empty_model_line_gives_one_hash(skilled, folder):
     assert authoring.manage(drafts, "patch", "check_focus_drift", {"max_turns": 3}, skills=skills)["ok"]
     version = drafts.latest("check_focus_drift")["version"]
     assert skills.sync(drafts) == [] and drafts.latest("check_focus_drift")["version"] == version
+
+
+# ---- what the fifth pass found ----
+
+
+def mcp_threads() -> int:
+    import threading
+
+    return sum(thread.name == "mcp link" and thread.is_alive() for thread in threading.enumerate())
+
+
+def test_many_calls_use_one_connection_and_close_leaves_none(folder):
+    folder.save(drift)
+    before = mcp_threads()
+    skills = Skills(SkillSettings(folder=str(folder.folder)))
+    for _ in range(10):
+        skills.cards()
+    assert mcp_threads() == before + 1
+    skills.close()
+    assert mcp_threads() == before
+
+
+def test_calls_at_once_open_one_connection(folder):
+    from concurrent.futures import ThreadPoolExecutor
+
+    folder.save(drift)
+    before = mcp_threads()
+    skills = Skills(SkillSettings(folder=str(folder.folder)))
+    with ThreadPoolExecutor(8) as pool:
+        list(pool.map(lambda _: skills.cards(), range(8)))
+    assert mcp_threads() == before + 1
+    skills.close()
+
+
+def test_a_lost_connection_is_closed_and_made_again(folder):
+    import time
+
+    from workflow_server.roles import ScopeError
+
+    folder.save(drift)
+    skills = Skills(SkillSettings(folder=str(folder.folder)))
+    lost = skills.link
+
+    def broken(*_):
+        raise ScopeError("list_skills failed: connection reset") from ConnectionResetError()
+
+    lost.call = broken
+    with pytest.raises(ScopeError):
+        skills.cards()
+    assert skills.cards()[0] and skills.link is not lost
+    for _ in range(50):  # it closes on a side thread
+        if not lost.thread.is_alive():
+            break
+        time.sleep(0.1)
+    assert not lost.thread.is_alive()
+    skills.close()
+
+
+def test_a_refusal_keeps_the_connection(skilled):
+    _, skills = skilled
+    link = skills.link
+    with pytest.raises(Exception, match="there is no skill"):
+        skills.timeline("no_such_skill")
+    assert skills.link is link
+
+
+def test_syncs_at_once_after_files_are_deleted_raise_nothing(skilled, folder):
+    from concurrent.futures import ThreadPoolExecutor
+
+    drafts, skills = skilled
+    made = [folder.save({**drift, "name": f"s{n}"}) for n in range(6)]
+    skills.sync(drafts)
+    for skill in made:
+        skill.path.unlink()
+    with ThreadPoolExecutor(6) as pool:
+        found = list(pool.map(lambda _: drafts.add_skills(*skills.cards()), range(6)))
+    assert found == [[]] * 6 and all(drafts.latest(f"s{n}") is None for n in range(6))

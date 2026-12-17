@@ -227,7 +227,7 @@ all_roles = [
     ),
     Role(
         "beam.place",
-        "Park the scanned beam at one point of the field.",
+        "Park the scanned beam at one point of the last scanned image, for example to take a spectrum on a feature found in it. The stage does not move.",
         {
             "x": number("", "0 left to 1 right", min=0.0, max=1.0),
             "y": number("", "0 top to 1 bottom", min=0.0, max=1.0),

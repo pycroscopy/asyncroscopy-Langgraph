@@ -1,6 +1,6 @@
 """The boundary between challenge 3.13's scorer and the library's workflows.
 
-The scorer (MLM3_Challenges/mlm3/skills.py, commit 7043f1d) calls run(microscope, **params) with lengths in
+The scorer (MLM3_Challenges/mlm3/skills.py, commit 2286959) calls run(microscope, **params) with lengths in
 nanometres, and reads positions back in nanometres. The workflows use metres. Every conversion happens here and
 nowhere else. The exporter copies a task's two conversion functions, and the helpers they use, into its skill
 file, so those functions may use only plain Python.

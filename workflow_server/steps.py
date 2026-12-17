@@ -636,9 +636,9 @@ def keep(found: list[dict], ranges: dict[str, list[float]]) -> Outputs:
         "width_m": number("m", "width of the square", min=1e-12),
     },
     {
-        "x_m": number("m", "centre, right of the middle"),
-        "y_m": number("m", "centre, above the middle"),
-        "x": number("", "centre, 0 left to 1 right"),
+        "x_m": number("m", "distance of the centre right of the image middle, not a stage position: add it to the stage x to centre the square"),
+        "y_m": number("m", "distance of the centre above the image middle, not a stage position"),
+        "x": number("", "centre, 0 left to 1 right: give x and y to beam.place to park the beam on the square"),
         "y": number("", "centre, 0 top to 1 bottom"),
         "mean": number("counts", "mean inside the square"),
     },

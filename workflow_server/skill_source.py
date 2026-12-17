@@ -38,13 +38,28 @@ class Skills:
             False  # whether the last sync read the skills server; no skill file changes until one has
         )
         self.failed_at = -self.pause
+        self.lock = threading.Lock()  # one connection, however many calls come at once
 
     @property
     def link(self) -> Link:
-        """The connection, made when it is first needed and made again after the server went away."""
-        if self.connected is None or not self.connected.alive():
-            self.connected = self.connect()
-        return self.connected
+        """The connection, made when it is first needed and made again after it was lost.
+
+        Link.alive is not used: it pings, and a FastMCP 4 server does not answer ping."""
+        with self.lock:
+            if self.connected is not None and not self.connected.thread.is_alive():
+                self.connected = None
+            if self.connected is None:
+                self.connected = self.connect()
+            return self.connected
+
+    def forget(self, link: Link) -> None:
+        """Stop using link and close it on a side thread, because a Link may wait up to 10 s to close."""
+        with self.lock:
+            mine = self.connected is link  # two calls that failed together close it once
+            if mine:
+                self.connected = None
+        if mine:
+            threading.Thread(target=link.close, name="skills link close", daemon=True).start()
 
     def connect(self) -> Link:
         """A new connection. It is made on a side thread, because a Link that fails waits up to 10 s to close."""
@@ -77,14 +92,17 @@ class Skills:
     def ask(self, tool: str, **args: Any) -> dict[str, Any]:
         if time.monotonic() - self.failed_at < self.pause:
             raise ConnectionError(f"the skills server hung less than {self.pause:.0f} s ago")
-        started = time.monotonic()
+        started, link = time.monotonic(), None
         try:
-            reply = self.link.call(tool, args)
-        except Exception:
-            if (
-                time.monotonic() - started >= self.seconds
-            ):  # it hung; a refusal or a refused connection is quick
+            link = self.link
+            reply = link.call(tool, args)
+        except Exception as problem:
+            hung = time.monotonic() - started >= self.seconds  # a refusal or a refused connection is quick
+            if hung:
                 self.failed_at = time.monotonic()
+            # Link wraps a failure of the connection itself, so it has a cause; the server's refusal has none
+            if link is not None and (hung or problem.__cause__ is not None or not link.thread.is_alive()):
+                self.forget(link)
             raise
         if not isinstance(reply, dict) or not reply.get("ok"):
             problems = reply.get("problems") if isinstance(reply, dict) else [str(reply)]
@@ -138,8 +156,10 @@ class Skills:
             self.record(skill.name, where, outcome)
 
     def close(self) -> None:
-        if self.connected:
-            self.connected.close()
+        with self.lock:
+            link, self.connected = self.connected, None
+        if link:
+            link.close()
 
 
 def open_skills(settings: SkillSettings) -> Skills | None:
