@@ -13,7 +13,7 @@ import numpy as np
 from scipy import ndimage
 from skimage import measure, morphology, segmentation
 
-from .roles import Rule, Rules, TextEnum, number, text, whole
+from .roles import Rule, Rules, TextEnum, check_args, number, text, whole
 
 Outputs = dict[str, Any]
 
@@ -50,7 +50,7 @@ class Step:
     work: Callable[..., Outputs]
 
     def run(self, args: dict[str, Any]) -> Outputs:
-        return self.work(**args)
+        return self.work(**check_args(self.name, args, self.inputs))
 
 
 def step(
@@ -225,7 +225,7 @@ def contrast(image: np.ndarray, border: float) -> Outputs:
     {
         "x": items("settings that were tried", min_items=3),
         "y": items("what was measured at each", min_items=3),
-        "kind": text("", default="lowest", choices=list(Extreme)),
+        "kind": text("which end of the curve to find", default="lowest", choices=list(Extreme)),
     },
     {
         "x": number("", "best setting"),
@@ -293,7 +293,8 @@ def peak_offset(line: np.ndarray, i: int) -> float:
 
 @step(
     "image_shift",
-    "How far the picture moved between two images of the same area.",
+    "How far the picture moved between two images of the same area. It matches the whole image: "
+    "the edge of a beam that does not fill the image stays still and can hold the match, so check lighting first.",
     {
         "before": image(),
         "after": image(),
@@ -308,16 +309,16 @@ def peak_offset(line: np.ndarray, i: int) -> float:
         },
         "trust": number(
             "",
-            "the least quality to accept; below it the step fails. Two images of different areas reach about 8, so use 10 or more. 0 accepts every match, for a workflow that checks quality itself",
+            "the least quality to accept: 0, or 8 and more; below it the step fails. Two images of different areas reach about 8, so use 10 or more. 0 accepts every match, for a workflow that checks quality itself",
             default=10.0,
             min=0,
         ),
     },
     {
-        "x_m": number("m", "shift to the right"),
-        "y_m": number("m", "shift upwards"),
-        "x_px": number("px", "shift to the right"),
-        "y_px": number("px", "shift upwards"),
+        "x_m": number("m", "how far the content of after lies right of where it was in before"),
+        "y_m": number("m", "how far the content of after lies above where it was in before, toward row 0"),
+        "x_px": number("px", "x_m in pixels"),
+        "y_px": number("px", "y_m in pixels"),
         "quality": number("", "height of the match above the noise"),
     },
 )
@@ -401,8 +402,11 @@ def lighting(image: np.ndarray, border: float) -> Outputs:
         "now_m": number("m", "focus setting the answer is for"),
         "low_m": number("m", "first focus setting"),
         "high_m": number("m", "second focus setting"),
-        "shift_low": items("picture shift [x, y] at the first setting", "m"),
-        "shift_high": items("picture shift [x, y] at the second setting", "m"),
+        "shift_low": items(
+            "[x_m, y_m] of image_shift from the image at tilt -tilt_rad to the one at +tilt_rad, at low_m",
+            "m",
+        ),
+        "shift_high": items("the same at high_m", "m"),
         "tilt_rad": number("rad", "half the difference between the two beam tilts", min=1e-6),
     },
     {

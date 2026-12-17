@@ -210,13 +210,13 @@ all_roles = [
     ),
     Role(
         "stage.move",
-        "Stage position. It moves to the place given, not by a distance: to move by a distance, read stage.move and add to it. Axes left out stay where they are.",
+        "Stage position. It moves to the place given, not by a distance: to move by a distance, read stage.move and add to it. Axes left out stay where they are. The picture's axes are turned against the stage's, and a move can show smaller than asked: on the twin from 20 to 100 kx, +x moves the picture about 0.7 of the way along +y, and +y along -x. stage_matrix measures both.",
         {
             "x_m": number("m", "x", default=None, min=-2e-3, max=2e-3),
             "y_m": number("m", "y", default=None, min=-2e-3, max=2e-3),
             "z_m": number(
                 "m",
-                "height; a height error makes the picture move when alpha tilt changes, not when focus changes",
+                "height. Raising it by d changes the specimen's defocus by +d, the sign optics.focus uses. A height error makes the picture move when alpha tilt changes",
                 default=None,
                 min=-5e-4,
                 max=5e-4,

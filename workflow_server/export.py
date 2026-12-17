@@ -355,7 +355,8 @@ def check_skill(text: str) -> list[str]:
                 and not node.args[1].value.startswith("_")
                 and node.args[1].value not in FORBIDDEN_ATTRIBUTES | {"import_module"}
             )
-            if called in FORBIDDEN_CALLS and not fixed_name:
+            graph_compile = called == "compile" and isinstance(node.func, ast.Attribute)
+            if called in FORBIDDEN_CALLS and not fixed_name and not graph_compile:
                 bad.append(f"calls {called}")
             if called == "import_module" and not (
                 node.args
