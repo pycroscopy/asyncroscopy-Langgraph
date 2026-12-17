@@ -81,9 +81,12 @@ def parse(text: str) -> ast.expr:
 
 
 def lookup(value: Any, key: Any, label: str) -> Any:
-    """value[key] for a node's outputs. The key "all" is only there after a second visit, so it can be not ready."""
+    """value[key] for a node's outputs. The key "all" is only there after a second visit, so it can be not ready.
+    On a list of outputs, such as node.all, a key gives that key of every item."""
     if isinstance(value, dict) and key in value:
         return value[key]
+    if isinstance(value, list) and value and all(isinstance(item, dict) and key in item for item in value):
+        return [item[key] for item in value]
     if value is not None and not isinstance(value, dict):
         raise ValueError(f"{label}: {type(value).__name__} has no {key!r}")
     if isinstance(value, dict) and key != "all":

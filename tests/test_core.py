@@ -362,3 +362,11 @@ def test_a_missing_key_in_a_step_says_what_is_missing():
     from workflow_server.walk_workflow import said_plainly
 
     assert said_plainly(KeyError("stage_m")).startswith("an object it was given has no key 'stage_m'")
+
+
+def test_a_key_on_a_list_of_outputs_reads_every_item():
+
+    tries = [{"x_m": 1.0, "quality": 9}, {"x_m": 2.0, "quality": 12}]
+    assert evaluate("look.all.x_m", {"look": {"all": tries}}) == [1.0, 2.0]
+    with pytest.raises(ValueError, match="has no 'y_m'"):
+        evaluate("look.all.y_m", {"look": {"all": tries}})
