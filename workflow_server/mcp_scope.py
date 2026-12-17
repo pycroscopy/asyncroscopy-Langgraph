@@ -108,6 +108,7 @@ class McpScope(Scope):
         self.acts: dict[str, Callable[..., Values]] = {}
         self.reads: dict[str, Callable[[], Values]] = {}
         self.missing: dict[str, str] = {}  # each role this server cannot offer, and why
+        self.seen_size: int | None = None  # the scan size of a server that neither sets nor reports it
         try:
             self.published = self._find_published()
             self.commands = self._find_commands()
@@ -209,6 +210,10 @@ class McpScope(Scope):
                 commands[command] = next(iter(tools.values()))
             elif self.device in tools:
                 commands[command] = tools[self.device]
+            elif command == "set_imsize":  # the camera can have one too
+                scans = [tool for device, tool in tools.items() if device.lower().endswith("scan")]
+                if len(scans) == 1:
+                    commands[command] = scans[0]
         return commands
 
     def _choose_device(self, found: dict[str, dict[str, str]]) -> str | None:
@@ -259,13 +264,10 @@ class McpScope(Scope):
             self.reads["beam.place"] = lambda: dict(
                 zip(("x", "y"), self.command("get_parameters")["beam_position"])
             )
-        if (
-            self._offer("beam.blank", ["blank_beam", "unblank_beam"], self._blank_beam)
-            and "beam_blanked" in reported
-        ):
-            self.reads["beam.blank"] = lambda: {
-                "blanked": bool(self.command("get_parameters")["beam_blanked"])
-            }
+        # the twins report beam_blanked, and the Spectra reports beam_blanker
+        blanker = next((name for name in ("beam_blanked", "beam_blanker") if name in reported), None)
+        if self._offer("beam.blank", ["blank_beam", "unblank_beam"], self._blank_beam) and blanker:
+            self.reads["beam.blank"] = lambda: {"blanked": bool(self.command("get_parameters")[blanker])}
 
     def _map_acquisitions(self) -> None:
         """Offer the scan and the spectrum. The camera roles stay missing, because no tool sets the camera's size and exposure."""
@@ -285,10 +287,8 @@ class McpScope(Scope):
                 )
             return
         scan_commands = ["acquire_scanned_image", "set_dwell_time", "get_dwell_time", "set_fov", "get_fov"]
-        if (
-            "set_imsize" in self.commands or "imsize" not in self._parameters()
-        ):  # else the size is fixed, and reported
-            scan_commands += ["set_imsize", "get_imsize"]
+        if "set_imsize" in self.commands and self._reported_size() is None:  # else it is fixed or reported
+            scan_commands.append("get_imsize")
         self._offer("acquire.scan", scan_commands, self._scan, uses=["imsize", "dwell_time", "optics.fov"])
         self._offer(
             "acquire.spectrum",
@@ -406,6 +406,12 @@ class McpScope(Scope):
         except ScopeError:
             return {}
 
+    def _reported_size(self) -> float | None:
+        """The scan size in get_parameters, on its own or with the other scan settings."""
+        reported = self._parameters()
+        scan = reported.get("scan")
+        return reported.get("imsize", scan.get("imsize") if isinstance(scan, dict) else None)
+
     def _reported(self, name: str) -> float:
         value = self._parameters().get(name)
         if value is None:
@@ -450,6 +456,7 @@ class McpScope(Scope):
         detectors = [detector] if detector else []
         key = self.command("acquire_scanned_image", detectors, acts=True, seconds=2 * size * size * dwell_s)
         image, facts = self.data.read(key)
+        self.seen_size = image.shape[0]
         if image.shape != (size, size):
             raise ScopeError(
                 f"asked for {size} x {size} pixels, but {key} has {' x '.join(map(str, image.shape))}"
@@ -461,10 +468,19 @@ class McpScope(Scope):
         return {"image": image, "pixel_m": pixel_m, "key": key}
 
     def _set_scan_size(self, size: int) -> None:
-        if "set_imsize" in self.commands:
+        if "get_imsize" in self.commands and "set_imsize" in self.commands:
             self._set_and_check("imsize", size)
             return
-        fixed = round(self._reported("imsize"))
+        if "set_imsize" in self.commands:
+            self._write_setting("imsize", [size])
+        reported = self._reported_size() or self.seen_size
+        if reported is None:  # the first scan shows the size, and _scan refuses it when it is another
+            return
+        fixed = round(reported)
+        if size != fixed and "set_imsize" in self.commands:
+            raise ScopeError(
+                f"asked for imsize {size}, but the microscope reports {fixed}; nothing was acquired"
+            )
         if size != fixed:
             raise ScopeError(
                 f"this server scans {fixed} x {fixed} pixels and has no tool to change that; ask for size {fixed}"
@@ -479,13 +495,17 @@ class McpScope(Scope):
         counts, facts = self.data.read(key)
         return {
             "counts": counts,
-            "channel_ev": self._fact(key, facts, "energy_dispersion_ev"),
-            "offset_ev": self._fact(key, facts, "energy_offset_ev"),
+            # the twin's names, then the names in a ThermoFisher spectrum's own metadata, which holds numbers as text
+            "channel_ev": self._fact(key, facts, "energy_dispersion_ev", "Dispersion"),
+            "offset_ev": self._fact(key, facts, "energy_offset_ev", "OffsetEnergy"),
             "key": key,
         }
 
     @staticmethod
-    def _fact(key: str, facts: dict[str, Any], name: str) -> float:
-        if not isinstance(facts.get(name), (int, float)):
-            raise ScopeError(f"the data was saved as {key}, but it does not say its {name}")
-        return float(facts[name])
+    def _fact(key: str, facts: dict[str, Any], *names: str) -> float:
+        for name in names:
+            try:
+                return float(facts[name])
+            except (KeyError, TypeError, ValueError):
+                continue
+        raise ScopeError(f"the data was saved as {key}, but it does not say its {names[0]}")

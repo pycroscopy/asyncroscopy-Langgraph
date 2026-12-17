@@ -748,6 +748,77 @@ def test_intensity_and_magnification_are_set_and_read_back_through_get_parameter
         scope.read("optics.intensity")
 
 
+def spectra():
+    """A server like the Spectra's: no tool for the scan size, which it does not report, and its own name for the blanker."""
+    server = asyncroscopy(fixed_size=True)
+    state = server.state
+    state["blanked"] = False
+
+    @server.tool
+    def Twin_get_parameters() -> dict:
+        return {"beam_blanker": state["blanked"], "optical_mode": "Stem"}
+
+    @server.tool
+    def Twin_blank_beam() -> None:
+        state["blanked"] = True
+
+    @server.tool
+    def Twin_unblank_beam() -> None:
+        state["blanked"] = False
+
+    return server
+
+
+def test_the_spectra_scans_at_its_own_size(reach):
+    server = spectra()
+    scope = reach(server)
+    assert scope.act("acquire.scan", size=64)["image"].shape == (64, 64)
+    with pytest.raises(ScopeError, match="scans 64 x 64 pixels and has no tool to change that"):
+        scope.act("acquire.scan", size=128)
+    assert server.state["did"].count("scan") == 1
+
+
+def test_the_spectra_learns_its_size_from_a_refused_scan(reach):
+    server = spectra()
+    scope = reach(server)
+    with pytest.raises(ScopeError, match="asked for 128 x 128 pixels, but image_1.h5 has 64 x 64"):
+        scope.act("acquire.scan", size=128)
+    with pytest.raises(ScopeError, match="scans 64 x 64 pixels"):
+        scope.act("acquire.scan", size=128)
+    assert server.state["did"].count("scan") == 1
+
+
+@pytest.mark.parametrize("obeys", [True, False])
+def test_the_scan_size_is_set_on_the_scan_and_not_on_the_camera(reach, obeys):
+    """As in DomPTech's asyncroscopy: both devices set a size, and only get_parameters reports it."""
+    server = asyncroscopy(fixed_size=True)
+    sizes = {"scan": 64, "camera": 1024}
+
+    @server.tool
+    def SCAN_set_imsize(imsize: int) -> None:
+        sizes["scan"] = imsize if obeys else 64
+
+    @server.tool
+    def CAMERA_set_imsize(imsize: int) -> None:
+        sizes["camera"] = imsize
+
+    @server.tool
+    def Twin_get_parameters() -> dict:
+        return {"scan": {"imsize": sizes["scan"]}, "camera": {"imsize": sizes["camera"]}}
+
+    scope = reach(server)
+    assert scope.act("acquire.scan", size=64)["image"].shape == (64, 64)
+    with pytest.raises(ScopeError, match="has 64 x 64" if obeys else "the microscope reports 64; nothing"):
+        scope.act("acquire.scan", size=128)  # this fake always draws 64 x 64
+    assert sizes == {"scan": 128 if obeys else 64, "camera": 1024}
+
+
+def test_the_spectra_says_whether_the_beam_is_blanked(reach):
+    scope = reach(spectra())
+    scope.act("beam.blank", blanked=True)
+    assert scope.read("beam.blank") == {"blanked": True}
+
+
 def test_a_scan_of_fixed_size_is_offered_at_that_size_only(reach, monkeypatch):
     server = asyncroscopy(fixed_size=True)
     server.state["imsize"] = 64
