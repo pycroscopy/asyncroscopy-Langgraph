@@ -342,3 +342,17 @@ def test_a_whole_node_given_where_a_list_is_needed_is_refused():
         [["start", "here"], ["here", "focus"], ["focus", "end"]],
     )
     assert any("shift_low must be list, but {here} gives an object" in p for p in problems), problems
+
+
+def test_a_list_too_short_for_its_step_is_refused_when_drafted():
+    problems = drafted(
+        {
+            "here": {"read": "aperture.c2"},
+            "zero": {
+                "step": "zero_setting",
+                "with": {"settings": ["{here.x_m}", "{here.y_m}"], "measured": ["{here.x_m}", "{here.y_m}"]},
+            },
+        },
+        [["start", "here"], ["here", "zero"], ["zero", "end"]],
+    )
+    assert any("settings holds 2 items; it needs 3 or more" in p for p in problems), problems

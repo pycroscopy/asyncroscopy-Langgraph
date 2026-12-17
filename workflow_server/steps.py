@@ -223,8 +223,8 @@ def contrast(image: np.ndarray, border: float) -> Outputs:
     "turning_point",
     "Find where a swept curve is lowest or highest, between the samples when possible.",
     {
-        "x": items("settings that were tried"),
-        "y": items("what was measured at each"),
+        "x": items("settings that were tried", min_items=3),
+        "y": items("what was measured at each", min_items=3),
         "kind": text("", default="lowest", choices=list(Extreme)),
     },
     {
@@ -514,8 +514,8 @@ def disc_edge(image: np.ndarray, pixel: float) -> Outputs:
     "zero_setting",
     "Find the two settings [x, y] that bring a measured pair to zero, from three or more tries that were not all on one line.",
     {
-        "settings": items("the [x, y] that were tried, in order"),
-        "measured": items("the pair that was measured at each"),
+        "settings": items("the [x, y] that were tried, in order", min_items=3),
+        "measured": items("the pair that was measured at each", min_items=3),
     },
     {
         "x": number("", "first setting for zero"),

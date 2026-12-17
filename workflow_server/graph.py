@@ -573,6 +573,10 @@ class Workflow(Entry):
                     bad.append(str(problem))
             else:
                 bad += self._type_problems(f"node {name} {key}", given[key], rule)
+                if isinstance(given[key], list) and len(given[key]) < rule.get("min_items", 0):
+                    bad.append(
+                        f"node {name} {key} holds {len(given[key])} items; it needs {rule['min_items']} or more"
+                    )
         for text in expressions_in(given):
             bad += self._reference_problems(f"node {name}", text, name, links)
         return bad

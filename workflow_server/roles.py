@@ -276,6 +276,8 @@ def check_value(name: str, value: Any, rule: Rule) -> Any:
             raise ValueError(f"{name}={value:g} is above its maximum {rule['max']:g}")
     if kind == "list" and any(isinstance(one, float) and not math.isfinite(one) for one in value):
         raise ValueError(f"{name} holds a value that is not a finite number")
+    if kind == "list" and len(value) < rule.get("min_items", 0):
+        raise ValueError(f"{name} holds {len(value)} items; it needs {rule['min_items']} or more")
     if kind == "image" and getattr(value, "ndim", 0) not in (2, 3):
         raise ValueError(f"{name} must be an image, not {type(value).__name__}")
     if rule.get("counts") and isinstance(value, Picture):
