@@ -1,0 +1,48 @@
+# Skill factory for challenge 3.13
+
+## What we hand in
+
+| Item | Where |
+|---|---|
+| The skills, one file per task | `skills/`, written by `python -m workflow_server export skills` |
+| The factory loop | `benchmarks/blank_trials.py` (from nothing), `benchmarks/factory.py` (seven stages, from the library), `workflow_server/proving.py` |
+| Its prompts | `rules` and `draft_rules` in `workflow_server/model_writes_workflows.py`, the repair prompt in `proving.improve`, the guide `workflow_server/guides/write_a_workflow.md`, the requests in `blank_trials.py` |
+| The LLMs | gemma4:31b, local on Ollama. gpt-4.1-mini, through the OpenAI API, stood in when the GPU was busy |
+| Run logs | `benchmarks/logs/blank_*.jsonl`, one line per trial, and `benchmarks/RESULTS.md` |
+
+## How the factory works
+
+A skill is a workflow: a graph of roles (`stage.move`, `optics.focus`), steps (`image_shift`, `tilt_focus`) and other workflows. A model writes the graph through the library's MCP tools. It never writes Python. The loop has four parts:
+
+1. **Draft.** The model searches the library with `find_nodes`, reads the guide and saves a draft with `draft_workflow`. The draft check refuses a graph that cannot run. Examples are a missing input, an output wired to the wrong type, a reference without braces, or a list that is too short for its step. The refusal says what to change.
+2. **Run.** `workflow_server export` turns the draft into a plain Python file. The organisers' scorer runs that file on the EDMORE twin on development seeds 1 to 3.
+3. **Read.** The scorer's result for each seed goes back to the model, together with its best draft so far and the nodes of other drafts that did no better.
+4. **Repair or stop.** The model patches the draft. The loop stops when every seed passes, or after the last round. A workflow that passes every seed gets a proof, and only proven workflows go into the library and into `skills/`.
+
+The delivered files use no LLM, no network and no `twin.*` call.
+
+## Results
+
+The five shipped skills on a fresh twin, seeds 100 to 104 (commit c0f526d): **25 of 25 passed, score 0.940.** find_particles is Aidan Swanger's (pycroscopy/asyncroscopy-Langgraph#7), with F1 0.79 to 0.95.
+
+People wrote those five workflows, and the factory checked them. A model wrote none of them from an empty library. We tested that with gpt-4.1-mini, 10 trials per task, with no workflows, no hints and no help:
+
+| Task | Before the draft checks | After the draft checks | After, with 6 rounds |
+|---|---|---|---|
+| tem_autofocus | 0 of 10 | 0 of 10, 294 LLM calls, 131 s a trial | 0 of 3, 208 calls, 330 s |
+| eucentric_height | 0 of 10 | 0 of 10, 351 calls, 119 s | 0 of 3, 180 calls, 285 s |
+| center_c2_aperture | 0 of 10 | 0 of 10, 188 calls, 88 s | 0 of 3, 191 calls, 261 s |
+| find_particles | 0 of 10 | 0 of 10, 235 calls, 211 s | not run |
+| raster_count | 0 of 10 | 0 of 10, 370 calls, 166 s | not run |
+
+Each trial before and after the checks had two rounds: a draft and one repair. Tokens, scorer time and the reason for every failed seed are in the logs. The run "before" ended on mixed code, because its exported skills read source files that changed during the run. "After" ran from a frozen copy of commit 9551165, and "6 rounds" from c0f526d.
+
+## What was hard
+
+- **Wiring.** Most early drafts failed on mistakes that a check can catch before any twin time. We moved those checks into the draft check. They are general, and none names a task. The share of drafts that crashed did not fall (65 of 100 before, 69 of 100 after), because the crashes moved to later mistakes. Of those later mistakes, 11 had a pattern a check can catch, text inside a list. Commit 44301da now refuses it.
+- **Method.** After the fixes, the drafts that ran still missed. An autofocus that never corrects, a C2 sweep that moves both lens settings together, an eucentric height that measures nothing: the model does not know the measurement. Six rounds did not help: late drafts ran clean on every seed and still failed. With gemma4:31b and the full library, the seven-stage factory wrote a tem_autofocus that passed 5 of 5 holdout seeds (RESULTS.md). The method came from the library, not from the model.
+- **The twin.** Our EDMORE copy lacks its PR #12, so a seed's start depends on what ran before. We scored only on a freshly started twin with no other client.
+
+## What the numbers show
+
+The architecture runs and checks workflows well: tested workflows pass every seed, and a draft that cannot run is refused with a reason. It does not yet let a small model find a measurement method from nothing. The factory works when the library already holds a method to copy or improve. That is why the Spectra 300 runs use proven workflows only.

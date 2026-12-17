@@ -1,6 +1,20 @@
-# Results, 15 December 2026
+# Results, 15 to 17 December 2026
 
 All runs used simulators. No real microscope was used.
+
+## 17 December: all five skills pass
+
+find_particles now uses Aidan Swanger's workflow from pycroscopy/asyncroscopy-Langgraph#7. The organisers' scorer ran `skills/` from commit c0f526d on a fresh twin, on seeds 100 to 104. All 25 runs passed. The score was 0.940.
+
+| Task | Passed | Time | Result |
+|---|---|---|---|
+| tem_autofocus | 5 of 5 | 11 to 18 s | end defocus within 4 nm |
+| eucentric_height | 5 of 5 | 11 to 28 s | end error within 0.010 um |
+| center_c2_aperture | 5 of 5 | 23 to 36 s | end metric 0.0003 to 0.002 |
+| find_particles | 5 of 5 | 16 to 25 s | F1 0.79 to 0.95 |
+| raster_count | 5 of 5 | 15 to 29 s | count error 0.4 to 7.8 % |
+
+A model writing these workflows from an empty library passed none of 100 trials. See FACTORY.md.
 
 ## Exported skill files on the EDMORE twin
 
