@@ -37,6 +37,20 @@ People wrote those five workflows, and the factory checked them. A model wrote n
 
 Each trial before and after the checks had two rounds: a draft and one repair. Tokens, scorer time and the reason for every failed seed are in the logs. The run "before" ended on mixed code, because its exported skills read source files that changed during the run. "After" ran from a frozen copy of commit 9551165, and "6 rounds" from c0f526d.
 
+### Final run, on the code we hand in
+
+The same loop ran on commit 84b1629, with gpt-4.1-mini, 3 trials per task and up to 4 drafts per trial. The log is `benchmarks/logs/blank_final_84b1629.jsonl`.
+
+| Task | Trials | Proven | Iterations | LLM calls | Tokens in / out | Twin time, all trials | Wall time per trial |
+|---|---|---|---|---|---|---|---|
+| tem_autofocus | 3 | 0 | 12 | 148 | 1210k / 52k | 54 s | 360 s |
+| eucentric_height | 3 | 0 | 12 | 129 | 732k / 25k | 85 s | 256 s |
+| center_c2_aperture | 3 | 0 | 12 | 184 | 1978k / 81k | 36 s | 541 s |
+| find_particles | 3 | 0 | 12 | 91 | 417k / 10k | 567 s | 281 s |
+| raster_count | 3 | 0 | 12 | 161 | 1166k / 32k | 724 s | 500 s |
+
+Every one of the 60 drafts was saved. 41 failed on the twin with an error, and 19 ran but missed the limit.
+
 ## What was hard
 
 - **Wiring.** Most early drafts failed on mistakes that a check can catch before any twin time. We moved those checks into the draft check. They are general, and none names a task. The share of drafts that crashed did not fall (65 of 100 before, 69 of 100 after), because the crashes moved to later mistakes. Of those later mistakes, 11 had a pattern a check can catch, text inside a list. Commit 44301da now refuses it.
