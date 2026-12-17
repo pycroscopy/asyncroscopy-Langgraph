@@ -712,6 +712,16 @@ def run(
     job = Job(scope, limit, on_event, model, remember, run_id)
     with event_log.during(run_id=run_id) as used:
         record = run_record(job, workflow, inputs, workflow.outside(), run_id, hash=workflow.hash())
-        shown = ("workflow", "backend", "status", "error", "seconds", "role_calls", "inputs", "outputs")
+        shown = (
+            "workflow",
+            "backend",
+            "bench",
+            "status",
+            "error",
+            "seconds",
+            "role_calls",
+            "inputs",
+            "outputs",
+        )
         event_log.write(Event.RUN, **{key: record[key] for key in shown}, **used)
     return record

@@ -215,6 +215,8 @@ class RunQueue:
                 "tools": set(self.scope.tools()) if self.scope else set(),
                 "model": bool(self.model),
                 "scan_size": self.scope.info().get("scan_size") if self.scope else None,
+                "bench": self.scope.bench if self.scope else "",
+                "notes": self.scope.notes if self.scope else "",
             }
             if self.roles is not None
             else None
@@ -447,6 +449,7 @@ def make_server(
             "agent_model": settings.agent.model or None,
             "microscope": {
                 "backend": runner.scope.kind if runner.scope else None,
+                "bench": runner.scope.bench if runner.scope else None,
                 "connected": bool(runner.roles),
                 "problem": runner.problem,
             },

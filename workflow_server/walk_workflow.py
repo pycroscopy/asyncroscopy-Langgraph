@@ -48,6 +48,7 @@ class RunRecord(TypedDict, total=False):
     workflow: str
     hash: str
     backend: str
+    bench: str  # which twin or microscope it ran on
     inputs: Names
     status: RunStatus
     outputs: Names

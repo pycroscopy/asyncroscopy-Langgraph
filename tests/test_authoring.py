@@ -178,7 +178,8 @@ def test_finding_says_what_can_run(library, sweep):
     assert (
         found["can_run"] is False
         and found["missing_roles"] == ["acquire.image"]
-        and "not run yet" in found["tests"]
+        and found["tested"] == "a draft: this version has not run yet"
+        and found["inputs"] == ["span_m", "count"]
     )
     assert (
         authoring.find(library, by_words(library), "focus", "workflow", here={**here, "roles": set(roles)})[
@@ -187,7 +188,7 @@ def test_finding_says_what_can_run(library, sweep):
         is True
     )
     listed = authoring.find(library, None)["workflows"][0]
-    assert listed["can_run"] is None and listed["deterministic"] is True
+    assert listed["can_run"] is None and "agents" not in listed
     assert found["servers"] == ["microscope"]
     assert (
         "nothing matches" in authoring.find(library, by_words(library), "spectrum", "workflow")["problems"][0]
@@ -234,7 +235,7 @@ def test_listing_puts_what_can_run_first_and_names_the_servers(library, sweep):
 def test_a_card_says_who_wrote_the_workflow(library, sweep):
     authoring.manage(library, "create", "", sweep)
     card = authoring.find(library, by_words(library), "contrast_sweep")["workflows"][0]
-    assert card["status"] == "agent" and card["note"].startswith("written by agent")
+    assert card["written_by"] == "agent"
 
 
 def test_blocks_are_short_until_asked(library):

@@ -46,9 +46,10 @@ def chosen(args: argparse.Namespace) -> Settings:
     settings = read_settings(args.config) if args.config else Settings()
     if getattr(args, "backend", ""):
         key = "autoscript" if args.backend == Backend.DIRECT else "url"
+        given = {key: args.address, **({"bench": args.bench} if getattr(args, "bench", "") else {})}
         settings = replace(
             settings,
-            servers=(server_settings("microscope", {key: args.address}),),
+            servers=(server_settings("microscope", given),),
             microscope="microscope",
             app="",
         )
@@ -219,7 +220,10 @@ def prove_workflow(desk: Desk) -> int:
             drafts.delete(name)  # only from these drafts; the library keeps its own until the file is proven
         drafts.create(spec, guide.read_text(encoding="utf-8") if guide.exists() else "", Author.PERSON)
     outcome = prove(
-        Task(args.task), drafts, name, ChallengeJudge(Path(args.challenges), args.port, tuple(args.seeds))
+        Task(args.task),
+        drafts,
+        name,
+        ChallengeJudge(Path(args.challenges), args.port, tuple(args.seeds), args.bench),
     )
     print(f"{name}: {outcome.verdict.summary()}")
     for error in outcome.verdict.errors():
@@ -239,6 +243,12 @@ def prove_workflow(desk: Desk) -> int:
             else "not shipped: it differs from the workflows in the repository"
         )
     return 0 if outcome.verdict.proven and not outcome.refused else 1
+
+
+def check_run(desk: Desk) -> int:
+    args = desk.args
+    show(desk.library.check_run(args.run_id, args.by, args.note))
+    return 0
 
 
 def add_commands(parser: argparse.ArgumentParser) -> None:
@@ -298,6 +308,18 @@ def add_commands(parser: argparse.ArgumentParser) -> None:
     prove.add_argument(
         "--ship", action="store_true", help="for a shipped workflow, write the proof into proofs.json"
     )
+    prove.add_argument(
+        "--bench", default="edmore-twin", help="the name of the twin at --port, kept with the proof"
+    )
+
+    check = command(
+        "check",
+        check_run,
+        "record that you checked a finished run and its result is right, such as one on a real microscope",
+    )
+    check.add_argument("run_id")
+    check.add_argument("--by", required=True, help="your name")
+    check.add_argument("--note", default="", help="what you checked, such as the elements seen")
 
     export = command("export", export_skills, "write standalone skill files for challenge 3.13, one per task")
     export.add_argument("dir", nargs="?", default="skills")
@@ -346,6 +368,9 @@ def add_server_options(*commands: argparse.ArgumentParser) -> None:
             help="use one server in place of the ones in the config",
         )
         command.add_argument("--address", default="", help="HOST:PORT for direct, a URL for mcp")
+        command.add_argument(
+            "--bench", default="", help="with --backend: which twin or microscope it is, such as spectra-300"
+        )
         command.add_argument("--model", default="", help="the model for agent nodes")
 
 

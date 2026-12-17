@@ -27,7 +27,7 @@ create table if not exists versions(
   primary key(name, version));
 create table if not exists runs(
   run_id text primary key, workflow text, hash text, backend text, inputs text, outputs text, status text, error text,
-  started real, seconds real, role_calls integer, trace text);
+  started real, seconds real, role_calls integer, trace text, bench text default '', checked text default '');
 create table if not exists tools(name text primary key, server text, card text, seen real);
 create table if not exists vectors(item text, model text, hash text, vector blob, primary key(item, model));
 create table if not exists lessons(id integer primary key, workflow text, problem text, fix text, created real);
@@ -160,6 +160,10 @@ class Library:
         with self.lock, self.db:
             self.db.execute("pragma journal_mode=wal")
             self.db.executescript(tables)
+            known = {row[1] for row in self.db.execute("pragma table_info(runs)")}
+            for column in ("bench", "checked"):  # a library file from before runs kept them
+                if column not in known:
+                    self.db.execute(f"alter table runs add column {column} text default ''")
         if seed:
             self.seed()
 
@@ -238,14 +242,21 @@ class Library:
     def record(self, name: str) -> dict[str, Any]:
         workflow_hash = self.workflow(name).hash()
         rows = self.home.rows(
-            "select status, seconds, backend from runs where workflow=? and hash=?", (name, workflow_hash)
+            "select status, seconds, backend, bench, checked from runs where workflow=? and hash=?",
+            (name, workflow_hash),
         )
         done = [r for r in rows if r["status"] == RunStatus.DONE]
+        benches: dict[str, dict[str, int]] = {}
+        for row in rows:  # a run from before benches counts under its backend
+            one = benches.setdefault(row["bench"] or row["backend"], {"runs": 0, "finished": 0, "checked": 0})
+            one["runs"] += 1
+            one["finished"] += row["status"] == RunStatus.DONE
+            one["checked"] += bool(row["checked"])
         return {
             "hash": workflow_hash,
             "runs": len(rows),
             "finished": len(done),
-            "backends": sorted({r["backend"] for r in rows}),
+            "benches": benches,
             "mean_seconds": round(sum(r["seconds"] for r in done) / len(done), 1) if done else None,
         }
 
@@ -421,6 +432,7 @@ class Library:
         return made
 
     def save_run(self, record: RunRecord) -> None:
+        columns = "run_id, workflow, hash, backend, inputs, outputs, status, error, started, seconds, role_calls, trace, bench"
         values = [
             record["run_id"],
             record["workflow"],
@@ -434,12 +446,25 @@ class Library:
             record.get("seconds"),
             record.get("role_calls"),
             json.dumps(record.get("trace", [])),
+            record.get("bench") or "",
         ]
         with self.home.lock, self.home.db:
-            self.home.db.execute(f"insert or replace into runs values({','.join('?' * len(values))})", values)
+            self.home.db.execute(f"insert or replace into runs({columns}) values({','.join('?' * len(values))})", values)
+
+    def check_run(self, run_id: str, person: str, note: str = "") -> Row:
+        """Record that a person checked a finished run and found its result right, where no scorer can, as on a real microscope."""
+        if not person.strip():
+            raise ValueError("a check needs the name of the person who checked the run")
+        run = self.home.run_record(run_id)
+        if run["status"] != RunStatus.DONE:
+            raise ValueError(f"run {run_id} ended {run['status']}; only a run that finished can be checked")
+        checked = person.strip() + (f": {note.strip()}" if note.strip() else "")
+        with self.home.lock, self.home.db:
+            self.home.db.execute("update runs set checked=? where run_id=?", (checked, run_id))
+        return {key: run[key] for key in ("run_id", "workflow", "hash", "bench")} | {"checked": checked}
 
     def runs(self, workflow: str | None = None, limit: int = 20) -> list[Row]:
-        query = "select run_id, workflow, hash, backend, inputs, outputs, status, error, started, seconds, role_calls from runs "
+        query = "select run_id, workflow, hash, backend, bench, checked, inputs, outputs, status, error, started, seconds, role_calls from runs "
         found = self.home.rows(
             query + ("where workflow=? " if workflow else "") + "order by started desc limit ?",
             (workflow, limit) if workflow else (limit,),

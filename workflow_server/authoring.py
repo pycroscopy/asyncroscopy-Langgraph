@@ -34,6 +34,7 @@ longest_guide = 6000
 after_find = (
     "these are the closest, best first, and not always a fit. Run a workflow with run_workflow; "
     "inputs_from_request on a card are the request's lengths in metres, check them. "
+    "A card names the inputs only: view_workflow with the name gives their units, defaults and limits. "
     'To build one, use these as nodes: {"act": role, "with": {...}}, {"read": role}, {"step": name}, '
     '{"tool": name}, {"agent": name} or {"workflow": name}. '
     f"The manual is view_workflow with name {manual_name}"
@@ -102,6 +103,7 @@ def find(
         if shown or word is FoundKind.WORKFLOW:
             reply[f"{word}s"] = shown
     lessons, tries = library.lessons(text=query)[:3], library.trials(text=query)
+    reply.update(about_here(here))
     if lessons:
         reply["lessons"] = lessons
     if tries:
@@ -114,7 +116,7 @@ def list_all(library: Library, everything: list[Item], here: Here) -> Reply:
     cards = [
         entry_card(library, item["row"], here) for item in everything if item["kind"] == FoundKind.WORKFLOW
     ]
-    reply = {"ok": True, "workflows": sorted(cards, key=ready_first)}
+    reply = {"ok": True, **about_here(here), "workflows": sorted(cards, key=ready_first)}
     for word in (FoundKind.AGENT, FoundKind.ROLE, FoundKind.STEP):
         reply[f"{word}s"] = {item["name"]: item["about"] for item in everything if item["kind"] == word}
     tools: dict[str, list[str]] = {}
@@ -147,6 +149,13 @@ def choose(finder: Finder, query: str, everything: list[Item], limit: int) -> tu
     room = max(0, limit - len(chosen) - len(sure))
     others = [item for item in ranked if item not in sure][:room]
     return chosen + [item for item in ranked if item in sure or item in others], how
+
+
+def about_here(here: Here) -> Reply:
+    """What the config says an author must know about the connected microscope, such as its backlash."""
+    if not here or not here.get("notes"):
+        return {}
+    return {"this_microscope": f"{here.get('bench') or 'the microscope'}: {here['notes']}"}
 
 
 def ready_first(card: Reply) -> tuple[int, int, str]:
@@ -220,7 +229,7 @@ def view_part(library: Library, row: Row, part: str, skills: "Skills | None" = N
     if part == "versions":
         return {"versions": library.versions(name)}
     if part == "runs":
-        shown = ("run_id", "status", "inputs", "outputs", "error", "seconds", "backend")
+        shown = ("run_id", "status", "inputs", "outputs", "error", "seconds", "backend", "bench", "checked")
         runs = [{**run, "outputs": plain(run["outputs"], 6)} for run in library.runs(name, 5)]
         return {"runs": [{key: run[key] for key in shown} for run in runs]}
     if part == "mermaid" and not is_agent(spec):

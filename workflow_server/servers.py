@@ -140,6 +140,14 @@ class Connected(Scope):
         return self.microscope.scope.kind if self.microscope else "none"
 
     @property
+    def bench(self) -> str:
+        return (self.microscope.settings.bench or self.microscope.settings.name) if self.microscope else ""
+
+    @property
+    def notes(self) -> str:
+        return self.microscope.settings.notes if self.microscope else ""
+
+    @property
     def unreadable(self) -> frozenset[str] | set[str]:
         return self.microscope.scope.unreadable if self.microscope else frozenset()
 
@@ -147,7 +155,9 @@ class Connected(Scope):
         return self.microscope.scope.available() if self.microscope else set()
 
     def info(self) -> Values:
-        return self.microscope.scope.info() if self.microscope else {"backend": "none", "roles": []}
+        if not self.microscope:
+            return {"backend": "none", "roles": []}
+        return {**self.microscope.scope.info(), "bench": self.bench}
 
     def tools(self) -> dict[str, Card]:
         return {

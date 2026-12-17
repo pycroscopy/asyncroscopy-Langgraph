@@ -162,9 +162,9 @@ def test_cards_say_what_is_proven_and_search_shows_failed_tries(drafts):
         card["name"]: card
         for card in authoring.find(drafts, authoring_finder(drafts), "for the tests")["workflows"]
     }
-    assert cards["top"]["proven"].startswith("as the skill for tem_autofocus: 3/3") and cards["draft_only"][
-        "proven"
-    ].startswith("no: a draft")
+    assert cards["top"]["tested"].startswith("as the skill for tem_autofocus: 3/3") and cards["draft_only"][
+        "tested"
+    ].startswith("a draft")
     assert (
         authoring.find(drafts, authoring_finder(drafts), "draft_only")["failed_tries"][0]["workflow"]
         == "draft_only"

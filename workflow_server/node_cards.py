@@ -85,7 +85,11 @@ def tests(library: Library, name: str) -> str:
     if not record["runs"]:
         return "this version has not run yet"
     took = f", about {record['mean_seconds']} s" if record["mean_seconds"] is not None else ""
-    return f"{record['finished']} of {record['runs']} runs finished on {', '.join(record['backends'])}{took}"
+    return "; ".join(
+        f"{one['finished']} of {one['runs']} runs finished on {bench}"
+        + (f", {one['checked']} checked by a person" if one["checked"] else "")
+        for bench, one in sorted(record["benches"].items())
+    ) + took
 
 
 def proven(library: Library, name: str) -> str:
@@ -122,33 +126,40 @@ def needed_servers(needs: set[str], outside: set[str]) -> list[str]:
     return sorted({tool.split(".", 1)[0] for tool in outside} | ({"microscope"} if needs else set()))
 
 
+def tested(library: Library, name: str) -> str:
+    """In one line: how this version was proven, and how its runs went on each twin or microscope."""
+    proof = proven(library, name) if library.proof(name) else ""
+    ran = tests(library, name)
+    if not proof:
+        return f"a draft: {ran}"
+    return proof if ran.startswith("this version has not run") else f"{proof}; {ran}"
+
+
 def entry_card(library: Library, row: Row, here: Here) -> Reply:
-    """The card of a workflow or agent: what it does and takes, how it was proven, and whether it can run here."""
+    """The short card of a workflow or agent that find_nodes gives: what it does, the names it takes and gives,
+    whether it can run here and how it was tested. view_workflow gives the units, defaults and nodes."""
     spec = row["spec"]
     card = {
         "name": row["name"],
         "summary": spec["description"],
-        "status": row["author"],
-        "proven": proven(library, row["name"]),
-        "inputs": spec.get("inputs") or {},
+        "inputs": list(spec.get("inputs") or {}),
         "outputs": spec.get("answer") or list(spec.get("outputs") or {}),
         "can_run": None,
     }
+    if row["author"] != Author.SHIPPED:
+        card["written_by"] = row["author"]
     try:
         one = entry(spec, library)
         needs, outside, agents = one.roles(), one.outside(), one.agents()
-        card["tests"] = tests(library, row["name"])
+        card["tested"] = tested(library, row["name"])
     except (KeyError, ValueError) as problem:
-        card.update(can_run=False, tests=say(problem))
+        card.update(can_run=False, tested=say(problem))
         return card
     card["servers"] = needed_servers(needs, outside)
-    card["deterministic"] = not agents
     if agents:
         card["agents"] = agents
     if here:
         card.update(can_run_here(needs, outside, agents, here))
-    if row["author"] != Author.SHIPPED:
-        card["note"] = f"written by {row['author']}; {card['tests']}"
     found = library.history(row["name"])
     if found:
         card["history"] = history(found)

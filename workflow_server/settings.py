@@ -11,6 +11,7 @@ from urllib.parse import urlsplit
 import yaml
 
 name_rule = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
+bench_rule = re.compile(r"^[a-z0-9][a-z0-9_-]{0,39}$")
 default_port = 8006
 tops = {"app", "mcp", "library", "log", "microscope", "servers", "agent", "search", "skills"}
 keys = {
@@ -27,7 +28,7 @@ text_keys = {
     "search": ("url", "model"),
     "skills": ("url", "folder"),
 }
-server_keys = {"url", "autoscript", "token_env", "device", "enabled", "exclude", "scan_size"}
+server_keys = {"url", "autoscript", "token_env", "device", "enabled", "exclude", "scan_size", "bench", "notes"}
 
 
 @dataclass(frozen=True)
@@ -39,6 +40,8 @@ class ServerSettings:
     device: str = ""
     exclude: tuple[str, ...] = ()
     scan_size: int = 0  # the only scan size of a microscope that cannot set it; 0 when it can or is unknown
+    bench: str = ""  # which twin or microscope this is, such as spectra-300; each run keeps it
+    notes: str = ""  # what an author must know about this microscope, such as its backlash; find_nodes shows it
 
     def token(self) -> str | None:
         if not self.token_env:
@@ -130,6 +133,11 @@ def server_settings(name: Any, given: Any) -> ServerSettings:
     scan_size = given.get("scan_size") or 0
     if not isinstance(scan_size, int) or isinstance(scan_size, bool) or not 0 <= scan_size <= 16384:
         raise ValueError(f"server {name}: scan_size must be a whole number of pixels, such as 512")
+    bench = str(given.get("bench") or name)
+    if not bench_rule.match(bench):
+        raise ValueError(
+            f"server {name}: bench {bench!r} must be lowercase letters, digits, _ and -, such as spectra-300"
+        )
     return ServerSettings(
         str(name),
         url,
@@ -138,6 +146,8 @@ def server_settings(name: Any, given: Any) -> ServerSettings:
         str(given.get("device") or ""),
         tuple(exclude),
         scan_size,
+        bench,
+        str(given.get("notes") or "").strip(),
     )
 
 

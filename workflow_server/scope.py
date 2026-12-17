@@ -31,6 +31,8 @@ class Scope:
     """Validated access to one instrument's roles. Subclasses implement available, _do and _get."""
 
     kind: str = ""
+    bench: str = ""  # which twin or microscope this is, from the config; runs keep it
+    notes: str = ""  # what an author must know about this microscope, from the config
     unreadable: frozenset[str] = frozenset()
 
     def __init__(self) -> None:
