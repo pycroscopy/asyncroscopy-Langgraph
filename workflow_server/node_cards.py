@@ -61,6 +61,17 @@ def step_card(name: str) -> Reply:
     }
 
 
+port_fields = ("with", "gives", "act_with", "act_gives", "read_gives")
+
+
+def names_only(card: Reply) -> Reply:
+    """The card with only the names of what it takes and gives: units and docs come when the author asks by exact name."""
+    return {
+        key: list(value) if key in port_fields and isinstance(value, dict) else value
+        for key, value in card.items()
+    }
+
+
 def tool_card(card: Card, connected: set[str] | None) -> Reply:
     shown = {
         "tool": card["name"],
@@ -82,11 +93,14 @@ def tests(library: Library, name: str) -> str:
     if not record["runs"]:
         return "this version has not run yet"
     took = f", about {record['mean_seconds']} s" if record["mean_seconds"] is not None else ""
-    return "; ".join(
-        f"{one['finished']} of {one['runs']} runs finished on {bench}"
-        + (f", {one['checked']} checked by a person" if one["checked"] else "")
-        for bench, one in sorted(record["benches"].items())
-    ) + took
+    return (
+        "; ".join(
+            f"{one['finished']} of {one['runs']} runs finished on {bench}"
+            + (f", {one['checked']} checked by a person" if one["checked"] else "")
+            for bench, one in sorted(record["benches"].items())
+        )
+        + took
+    )
 
 
 def proven(library: Library, name: str) -> str:

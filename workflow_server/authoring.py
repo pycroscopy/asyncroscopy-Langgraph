@@ -12,7 +12,7 @@ from . import units
 from .graph import SKILL, Agent, Entry, entry, is_agent, node_kinds
 from .graph_checks import close_to
 from .library import Author, Library, Row
-from .node_cards import FoundKind, Here, Reply, entry_card, items, proven, say, show_item, tests
+from .node_cards import FoundKind, Here, Reply, entry_card, items, names_only, proven, say, show_item, tests
 from .read_spec import read_spec
 from .roles import TextEnum
 from .scope import plain
@@ -33,12 +33,11 @@ parts = ("guide", "spec", "mermaid", "lessons", "runs", "versions", "timeline")
 longest_guide = 6000
 
 after_find = (
-    "these are the closest, best first, and not always a fit. Run a workflow with run_workflow; "
-    "inputs_from_request on a card are the request's lengths in metres, check them. "
-    "A card names the inputs only: view_workflow with the name gives their units, defaults and limits. "
-    'To build one, use these as nodes: {"act": role, "with": {...}}, {"read": role}, {"step": name}, '
-    '{"tool": name}, {"agent": name} or {"workflow": name}. '
-    f"The manual is view_workflow with name {manual_name}"
+    "closest first, not always a fit. Run a fitting workflow with run_workflow; check inputs_from_request, "
+    "the request's lengths in metres. Cards give names only: view_workflow with a workflow's name gives units and "
+    "defaults, and find_nodes with the exact name of a step, role or tool gives its units and docs. "
+    'Nodes: {"act": role, "with": {...}}, {"read": role}, {"step": name}, {"tool": name}, {"agent": name}, '
+    f'{{"workflow": name}}. The manual is view_workflow with name {manual_name}'
 )
 after_save = (
     "saved as a draft. Test it with run_workflow. "
@@ -90,9 +89,10 @@ def find(
             f"search again in other words, or leave the query empty to list all names. Search was {how}",
         )
     reply = {"ok": True, "best": [f"{item['kind']} {item['name']}" for item in chosen], "search": how}
+    named = set(re.findall(r"[\w.]+", query))
     for word in FoundKind:
         shown = [
-            with_request(show_item(library, item, here), item, query)
+            with_request(as_found(show_item(library, item, here), item, named), item, query)
             for item in chosen
             if item["kind"] == word
         ]
@@ -168,6 +168,13 @@ def fitted_first(query: str, ranked: list[Item]) -> list[Item]:
     return (
         ranked if best is None or best is runs[0] else [best] + [item for item in ranked if item is not best]
     )
+
+
+def as_found(card: Reply, item: Item, named: set[str]) -> Reply:
+    """A step, role or tool comes with units and docs only when the query names it exactly; else with its port names."""
+    if item["kind"] in (FoundKind.WORKFLOW, FoundKind.AGENT) or item["name"] in named:
+        return card
+    return names_only(card)
 
 
 def with_request(card: Reply, item: Item, query: str) -> Reply:

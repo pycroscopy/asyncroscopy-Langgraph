@@ -491,7 +491,9 @@ def test_the_apps_servers_become_nodes_and_leave_again(analysis, library):
     made.runner.close()
     states = {one["name"]: one["state"] for one in first["servers"]}
     assert states == {"my_maths": "connected", "gone": "failed"} and first["microscope"] is None
-    assert found["tools"][0]["tool"] == "my_maths.add" and found["tools"][0]["with"]["a"].startswith("number")
+    assert (
+        found["tools"][0]["tool"] == "my_maths.add" and "a" in found["tools"][0]["with"]
+    )  # names only: not asked by name
     assert saved["ok"] and ran["outputs"] == {"x": 3.0}, ran
     assert last["servers"] == [] and "no connected server has it" in refused["error"] and not bad["ok"]
 

@@ -248,6 +248,16 @@ def test_listing_puts_what_can_run_first_and_names_the_servers(library, sweep):
     assert "no kind" in authoring.find(library, None, "x", "skill")["problems"][0]
 
 
+def test_units_and_docs_come_for_nodes_named_exactly(library):
+    words = by_words(library)
+    loose = authoring.find(library, words, "brightness of a thin specimen in focus", "step")["steps"]
+    exact = authoring.find(library, words, "contrast", "step")["steps"]
+    assert next(card for card in loose if card["step"] == "contrast")["with"] == ["image", "border"]
+    assert next(card for card in exact if card["step"] == "contrast")["with"]["image"].startswith("image")
+    role = authoring.find(library, words, "optics.focus", "role")["roles"][0]
+    assert role["role"] == "optics.focus" and role["act_with"]["defocus_m"].startswith("number m")
+
+
 def test_a_card_says_who_wrote_the_workflow(library, sweep):
     authoring.manage(library, "create", "", sweep)
     card = authoring.find(library, by_words(library), "contrast_sweep")["workflows"][0]
