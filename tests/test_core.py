@@ -276,3 +276,23 @@ def test_the_stage_matrix_undoes_a_rotation():
     assert placed["found"][0]["stage_x_m"] == pytest.approx(1.1e-6) and placed["found"][0][
         "stage_y_m"
     ] == pytest.approx(2e-7)
+
+
+def test_a_branch_that_the_inputs_rule_out_needs_none_of_its_roles():
+    from workflow_server.walk_workflow import reachable, restored
+
+    spec = {
+        "nodes": {"a": {"read": "beam.blank"}, "b": {"act": "optics.focus"}, "c": {"step": "calculate"}},
+        "edges": [
+            ["start", "a"],
+            {"from": "a", "when": "inputs.frame == 'camera'", "to": "b", "otherwise": "c"},
+            ["b", "c"],
+            ["c", "end"],
+        ],
+        "restore": ["optics.focus", "optics.fov"],
+    }
+    assert reachable(spec, {"frame": "scan"}) == {"a", "c"}
+    assert reachable(spec, {"frame": "camera"}) == {"a", "b", "c"}
+    assert reachable(spec, {}) == {"a", "b", "c"}  # not given: both ways stay open
+    assert restored(spec, {"frame": "scan"}) == ["optics.fov"]  # no node names fov, so it stays
+    assert restored(spec, {"frame": "camera"}) == ["optics.focus", "optics.fov"]

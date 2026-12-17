@@ -84,6 +84,52 @@ def next_node(edge: Edge, names: Names) -> str:
     return to
 
 
+def ways(edge: Edge, inputs: Names) -> list[str]:
+    """Where an edge can lead. A condition on the inputs alone picks one way; a condition on outputs leaves both open."""
+    if edge["when"] is None:
+        return [edge["to"]]
+    try:
+        chosen = evaluate(edge_condition(edge), {"inputs": inputs})
+    except Exception:  # it reads an output or an input that is not given yet
+        return [to for to in (edge["to"], edge["otherwise"]) if to]
+    return [to for to in [edge["to"] if chosen else edge["otherwise"]] if to]
+
+
+def reachable(spec: Spec, inputs: Names) -> set[str]:
+    """The nodes a run with these inputs can reach. A branch that the inputs rule out needs none of its roles."""
+    leaving: dict[str, list[Edge]] = {}
+    for edge in edge_routes(spec.get("edges") or []):
+        leaving.setdefault(edge["from"], []).append(edge)
+    seen, todo = set(), [START]
+    while todo:
+        for edge in leaving.get(todo.pop(), []):
+            for to in ways(edge, inputs):
+                if to not in seen:
+                    seen.add(to)
+                    todo.append(to)
+    return seen - {END}
+
+
+def restored(spec: Spec, inputs: Names) -> list[str]:
+    """The roles of restore that a run with these inputs can change: those a reachable node uses, or that no node names."""
+    nodes = spec.get("nodes") or {}
+    near = reachable(spec, inputs)
+    named = {
+        node[kind]: name
+        for name, node in nodes.items()
+        for kind in (NodeKind.ACT, NodeKind.READ)
+        if kind in node
+    }
+    used = {
+        node[kind]
+        for name, node in nodes.items()
+        if name in near
+        for kind in (NodeKind.ACT, NodeKind.READ)
+        if kind in node
+    }
+    return [role for role in spec.get("restore") or [] if role in used or role not in named]
+
+
 def step_limit(spec: Spec) -> int:
     return 10 + len(spec["nodes"]) * (
         2 + sum(edge["max_visits"] or 0 for edge in edge_routes(spec.get("edges") or []))
@@ -237,10 +283,10 @@ class Runner:
         finally:
             self.deadline = outer
 
-    def restoring(self, spec: Spec, work: Callable[[], Names]) -> Names:
-        """Run work, then put back the roles listed in restore, also after an error."""
+    def restoring(self, spec: Spec, inputs: Names, work: Callable[[], Names]) -> Names:
+        """Run work, then put back the roles listed in restore that this run can change, also after an error."""
         saved, mode = {}, ""
-        for role in spec.get("restore") or []:
+        for role in restored(spec, inputs):
             saved[role] = self.scope.read(role)
             if role == "optics.intensity":
                 mode = self.scope.mode()  # TEM and STEM each have their own intensity
@@ -273,7 +319,7 @@ class Runner:
 
     def enter(self, one: Any, inputs: Names) -> Names:
         spec = self.spec_of(one)
-        return self.within(spec, lambda: self.restoring(spec, lambda: self.walk(one, inputs)))
+        return self.within(spec, lambda: self.restoring(spec, inputs, lambda: self.walk(one, inputs)))
 
     def walk(self, spec: Spec, inputs: Names) -> Names:
         """Follow the edges from start to end, one node at a time."""
@@ -310,6 +356,7 @@ def run_record(
         "workflow": name,
         **more,
         "backend": scope.kind,
+        "bench": scope.bench,
         "inputs": inputs,
         "status": RunStatus.RUNNING,
         "outputs": {},

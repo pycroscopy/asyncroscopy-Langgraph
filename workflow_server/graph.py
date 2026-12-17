@@ -45,6 +45,8 @@ from .walk_workflow import (
     TraceEntry,
     base_ports,
     next_node,
+    reachable,
+    restored,
     run_record,
     step_limit,
 )
@@ -190,8 +192,17 @@ class Entry:
         }
         return hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()
 
-    def roles(self, reading: bool = False) -> set[str]:
+    def roles(self, reading: bool = False, inputs: Names | None = None) -> set[str]:
+        """The roles a run needs. A workflow given its inputs leaves out the branches they rule out."""
         return {role for one in self.tree() for role in one.own_roles(reading)}
+
+    def defaults(self) -> Names:
+        """The inputs that have a default, at that default."""
+        return {
+            name: rule["default"]
+            for name, rule in (self.spec.get("inputs") or {}).items()
+            if "default" in rule
+        }
 
     def outside(self) -> set[str]:
         return {tool for one in self.tree() for tool in one.own_tools()}
@@ -384,6 +395,24 @@ class Workflow(Entry):
         used = {node[kind] for node in self.nodes.values() for kind in kinds if kind in node}
         return used | set(self.spec.get("restore") or [])
 
+    def roles(self, reading: bool = False, inputs: Names | None = None) -> set[str]:
+        if inputs is None:
+            return super().roles(reading)
+        near = reachable(self.spec, inputs)
+        part = Workflow(
+            {
+                **self.spec,
+                "nodes": {n: v for n, v in self.nodes.items() if n in near},
+                "restore": restored(self.spec, inputs),
+            },
+            self.book,
+            self.above,
+            self.memo,
+        )
+        return part.own_roles(reading) | {
+            role for child in part.children().values() for role in child.roles(reading)
+        }
+
     def leaves(self) -> set[str]:
         used = {
             node[NodeKind.ACT]
@@ -544,41 +573,12 @@ class Workflow(Entry):
                     check_value(f"node {name} {key}", given[key], rule)
                 except ValueError as problem:
                     bad.append(str(problem))
+            else:
+                bad += self._type_problems(f"node {name} {key}", given[key], rule)
         for text in expressions_in(given):
             bad += self._reference_problems(f"node {name}", text, name, links)
         return bad
 
-    def _reference_problems(
-        self, where: str, text: str, at: str, links: list[Link], after: bool = False
-    ) -> list[str]:
-        """What is wrong with the names that an expression reads.
-
-        at is the node that solves the expression, and after says that it does so once that node has run."""
-        try:
-            found = references(text)
-        except ValueError as problem:
-            return [f"{where}: {problem}"]
-        bad = []
-        for name, attributes, inside_first in found:
-            first = attributes[0] if attributes else None
-            if name == "inputs":
-                if first and first not in self.inputs:
-                    known = ", ".join(self.inputs) or "none"
-                    bad.append(f"there is no input {first!r}.{close_to(first, self.inputs)} Inputs: {known}")
-            elif name == "visits":
-                if first and first not in self.nodes:
-                    bad.append(f"visits.{first} does not name a node")
-            elif name not in self.nodes:
-                bad.append(f"{name!r} in {text!r} is not a node or inputs.{close_to(name, self.nodes)}")
-            elif name in self.sound:
-                bad += self._read_problems(name, first)
-                early = at in reach(FIRST, links, without=name) or (name == at and not after)
-            else:
-                bad += self._type_problems(f"node {name} {key}", given[key], rule)
-                if early and not inside_first:
-                    read = f"{name}.{first}" if first else name
-                    bad.append(f"{name} may not have run yet; use first({read}, another value)")
-        return [f"{where}: {problem}" for problem in bad]
     def _type_problems(self, where: str, value: Any, rule: Rule) -> list[str]:
         """What a run would refuse: value is one whole output or input, as "{node.output}", whose type the rule does
         not take. Only the types check_value enforces are compared, and a number may still be a whole number."""
@@ -608,6 +608,35 @@ class Workflow(Entry):
             rule = None
         return rule if isinstance(rule, dict) else {}
 
+    def _reference_problems(
+        self, where: str, text: str, at: str, links: list[Link], after: bool = False
+    ) -> list[str]:
+        """What is wrong with the names that an expression reads.
+
+        at is the node that solves the expression, and after says that it does so once that node has run."""
+        try:
+            found = references(text)
+        except ValueError as problem:
+            return [f"{where}: {problem}"]
+        bad = []
+        for name, attributes, inside_first in found:
+            first = attributes[0] if attributes else None
+            if name == "inputs":
+                if first and first not in self.inputs:
+                    known = ", ".join(self.inputs) or "none"
+                    bad.append(f"there is no input {first!r}.{close_to(first, self.inputs)} Inputs: {known}")
+            elif name == "visits":
+                if first and first not in self.nodes:
+                    bad.append(f"visits.{first} does not name a node")
+            elif name not in self.nodes:
+                bad.append(f"{name!r} in {text!r} is not a node or inputs.{close_to(name, self.nodes)}")
+            elif name in self.sound:
+                bad += self._read_problems(name, first)
+                early = at in reach(FIRST, links, without=name) or (name == at and not after)
+                if early and not inside_first:
+                    read = f"{name}.{first}" if first else name
+                    bad.append(f"{name} may not have run yet; use first({read}, another value)")
+        return [f"{where}: {problem}" for problem in bad]
 
     def _read_problems(self, name: str, output: str | None) -> list[str]:
         """What is wrong with reading an output of the node called name."""
@@ -707,12 +736,13 @@ class Job(Runner):
         return {name: fill(value, names) for name, value in workflow.outputs.items()}
 
 
-def why_not(one: Entry, scope: Any, model: Any = None) -> str:
-    """Why this scope cannot run an entry, or "" when it can."""
-    missing = sorted(one.roles() - set(scope.available()))
+def why_not(one: Entry, scope: Any, model: Any = None, inputs: Names | None = None) -> str:
+    """Why this scope cannot run an entry with these inputs (by default, its defaults), or "" when it can."""
+    inputs = one.defaults() if inputs is None else inputs
+    missing = sorted(one.roles(inputs=inputs) - set(scope.available()))
     if missing:
         return f"this microscope cannot run {one.name}; it has nothing for {', '.join(missing)}"
-    blind = sorted(one.roles(reading=True) & set(scope.unreadable))
+    blind = sorted(one.roles(reading=True, inputs=inputs) & set(scope.unreadable))
     if blind:
         return f"this microscope cannot run {one.name}; it can set but not read {', '.join(blind)}"
     absent = sorted(one.outside() - set(scope.tools()))
@@ -736,7 +766,7 @@ def run(
     """Run workflow on scope. remember, when given, hears how each agent in it ended."""
     workflow.check()
     inputs = workflow.check_inputs(inputs)
-    problem = why_not(workflow, scope, model)
+    problem = why_not(workflow, scope, model, inputs)
     if problem:
         raise ScopeError(problem)
     run_id = run_id or uuid.uuid4().hex[:12]

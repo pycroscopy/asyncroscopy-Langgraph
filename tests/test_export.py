@@ -91,7 +91,9 @@ def test_workflows_with_agents_are_not_exported() -> None:
 
 
 def test_the_boundary_converts_nanometres_and_refuses_unknown_parameters() -> None:
-    assert find_particles_inputs({"size_nm": [20, 60], "aspect": [1, 2]}) == pytest.approx(
+    given = find_particles_inputs({"size_nm": [20, 60], "aspect": [1, 2]})
+    assert given.pop("frame") == "camera"  # the scorer grades in the camera frame
+    assert given == pytest.approx(
         {"smallest_m": 2e-8, "largest_m": 6e-8, "aspect_low": 1.0, "aspect_high": 2.0}
     )
     assert raster_count_inputs({"region_nm": [0, 0, 2000, 1000]}) == pytest.approx(
@@ -121,7 +123,9 @@ fake_autoscript.install(pytest.MonkeyPatch())
 spec = importlib.util.spec_from_file_location('skill', {str(skills / "stem" / "find_particles.py")!r})
 skill = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(skill)
-out = skill.run(fake_autoscript.FakeMicroscope(5), size_nm=[20, 60], aspect=[1.0, 1.6])
+m = fake_autoscript.FakeMicroscope(5)
+m.optics.magnification.value = m.optics.magnification.available_values[3]  # 20 kx, as the scorer's prepare sets
+out = skill.run(m, size_nm=[20, 60], aspect=[1.0, 1.6])
 assert len(out['positions_nm']) > 3, out
 assert not [name for name in sys.modules if name.split('.')[0] in ('workflow_server', 'langgraph')]
 print('ok', len(out['positions_nm']))
