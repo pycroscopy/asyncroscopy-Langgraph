@@ -9,7 +9,7 @@ from typing import Any, TypedDict
 import httpx2
 from fastmcp import Client, FastMCP
 
-from . import event_log
+from . import event_log, units
 from .agents import Call, Message, Model, NotJson, arguments
 from .event_log import Event
 from .roles import ScopeError
@@ -17,12 +17,25 @@ from .roles import ScopeError
 rules = (
     "You work with a microscope workflow library through tools. A workflow is a graph that runs without you. "
     "Use the tools for every fact; never guess a name. When a tool reports problems, fix them and try again. "
+    "First call find_nodes with the task in plain words, and again for each part of it; use a workflow that already does the task. "
+    "Before your first draft_workflow, read view_workflow with name write_a_workflow. "
+    "Leave restore out unless the user asks for settings to come back; never restore the setting the task asks to change, "
+    "for example stage.move when the task sets the stage height. "
+    "A tool returning ok or done only confirms execution; never infer scientific accuracy or benchmark success from it. "
     "A run that is done only ran without an error; it has not met the user's goal until its outputs show it. "
     "Before you report, find the success criterion in the request and compare each output with it, in the same unit: "
     "outputs are in metres, radians and seconds, and 1e-6 m is 1 micrometre, 1e-9 m is 1 nanometre. "
     "If an output misses the criterion, the task is not done: fix the workflow and run it again. "
-    "Finish with a short plain report of what you made, what the run returned, and whether it meets the criterion, with the numbers."
+    "Finish with a short plain report of what you made, what the run returned, and whether it meets the criterion, with the numbers. "
+    "Only the external scorer can verify a benchmark."
 )
+draft_rules = (
+    " Draft and save the requested graph only. The notebook runs it later. "
+    "If a workflow in the library already does the task, the draft runs it as a workflow node. "
+    "Describe your hypothesis and the measurements that would falsify it. "
+    "Do not declare a fix, claim a pass or use simulator truth in the graph."
+)
+draft_tools = {"find_nodes", "view_workflow", "draft_workflow"}
 broken = (
     "Your last tool call was not valid JSON, so it never reached the tool. Write it again with less in one call: "
     "create the workflow with its first few nodes and edges, then add the rest with draft_workflow action patch."
@@ -42,6 +55,9 @@ class Conversation(TypedDict):
     seconds: float
     calls: list[ToolCall]
     report: str
+    stopped: (
+        str  # answered, refused, unreachable or step limit; on step limit report is the model's last words
+    )
     messages: list[Message]
     conversation: str  # its id in the training data, empty when none is kept
     usage: dict[str, int]  # model_calls, tokens_read and tokens_written
@@ -69,6 +85,12 @@ def tool_schema(tool: Any, objects_as_text: bool = False) -> dict[str, Any]:
     }
 
 
+def in_metres(task: str) -> str:
+    """The lengths of the request in metres, as a line after it: small models write 2 micrometres as 0.002."""
+    found = [f"{task[one.start : one.end]} = {one.metres:g} m" for one in units.lengths(task)]
+    return f"\n\nThe lengths above in metres: {'; '.join(found)}." if found else ""
+
+
 def reply_text(result: Any) -> str:
     return "\n".join(part.text for part in result.content if getattr(part, "text", None)) or "(empty)"
 
@@ -76,7 +98,9 @@ def reply_text(result: Any) -> str:
 class Author:
     """Give a model a task in plain words and the server's tools, and let it search, draft, run and repair until it reports.
 
-    server is the workflow server itself (a FastMCP object, in this process) or its address. Override show to log elsewhere."""
+    server is the workflow server itself (a FastMCP object, in this process) or its address. turns caps the model calls.
+    With draft_only the model may only search, read and save drafts; the caller runs and scores what it saved.
+    Override show to log elsewhere."""
 
     def __init__(
         self,
@@ -85,8 +109,12 @@ class Author:
         turns: int = 30,
         reply_limit: int = 12000,
         refusals: int = 3,
+        *,
+        draft_only: bool = False,
     ) -> None:
-        self.model, self.server, self.turns = model, server, turns
+        if turns < 1:
+            raise ValueError("turns must be at least 1")
+        self.model, self.server, self.turns, self.draft_only = model, server, turns, draft_only
         self.reply_limit = reply_limit  # characters of a tool reply that the model sees
         self.refusals = refusals  # how often the model server may refuse a turn
 
@@ -105,12 +133,18 @@ class Author:
 
     async def talk(self, task: str) -> Conversation:
         name, started = self.model.settings.model, time.time()
-        messages: list[Message] = [{"role": "system", "content": rules}, {"role": "user", "content": task}]
+        prompt = rules + (draft_rules if self.draft_only else "")
+        messages: list[Message] = [
+            {"role": "system", "content": prompt},
+            {"role": "user", "content": task + in_metres(task)},
+        ]
         calls: list[ToolCall] = []
-        refused, report = 0, ""
+        refused, report, stopped = 0, "", "step limit"
         async with Client(self.server) as client:
             as_text = getattr(self.model, "native", False)
             tools = [tool_schema(tool, as_text) for tool in await client.list_tools()]
+            if self.draft_only:
+                tools = [tool for tool in tools if tool["function"]["name"] in draft_tools]
             for turn in range(1, self.turns + 1):
                 try:
                     text, asked = await asyncio.to_thread(
@@ -120,6 +154,7 @@ class Author:
                     refused += 1
                     self.show(f"[{turn}] the model refused: {str(problem)[:300]}")
                     if refused >= self.refusals:
+                        stopped = "refused"
                         break
                     messages.append({"role": "user", "content": broken})
                     continue
@@ -127,18 +162,23 @@ class Author:
                     why = str(problem) or type(problem).__name__
                     report = f"the model {name} could not be reached: {why}"
                     self.show(f"[{turn}] {report}")
+                    stopped = "unreachable"
                     break
                 messages.append({"role": "assistant", "content": text, "calls": asked})
                 if text:
                     report = text
-                    self.show(f"[{turn}] {text}")
+                    if not self.draft_only:
+                        self.show(f"[{turn}] {text}")
                 if not asked:
+                    stopped = "answered"
                     break
                 for call in asked:
                     done = await self.do(client, turn, call)
                     calls.append(done)
                     said = done["reply"][: self.reply_limit]
                     messages.append({"role": "tool", "tool": call["name"], "id": call["id"], "content": said})
+        if stopped == "step limit":
+            self.show(f"step limit: the model was still calling tools after {self.turns} turns")
         seconds = round(time.time() - started, 1)
         outcome = {
             "status": "reported" if report else "no_report",
@@ -152,6 +192,7 @@ class Author:
             "seconds": seconds,
             "calls": calls,
             "report": report,
+            "stopped": stopped,
             "messages": messages,
             "conversation": keep(name, messages, tools, outcome) if keep else "",
         }
@@ -161,10 +202,15 @@ class Author:
         args: dict[str, Any] = {}
         try:
             args = arguments(call)
+            if self.draft_only and call["name"] not in draft_tools:
+                raise ValueError("Only draft tools are available. The notebook runs the candidate.")
             reply = reply_text(await client.call_tool(call["name"], args, raise_on_error=False))
         except NotJson:
             reply = broken
-        except Exception as problem:
+        except Exception as problem:  # noqa: BLE001 - return a failed MCP call to the author
             reply = f"the call failed: {problem}"
-        self.show(f"[{turn}] {call['name']} {json.dumps(args)[:300]}\n    -> {reply[:300]}")
+        if self.draft_only:
+            self.show(f"[{turn}] {call['name']}")
+        else:
+            self.show(f"[{turn}] {call['name']} {json.dumps(args)[:300]}\n    -> {reply[:300]}")
         return {"turn": turn, "tool": call["name"], "arguments": args, "reply": reply}

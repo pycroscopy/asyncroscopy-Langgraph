@@ -6,6 +6,7 @@ import json
 import os
 import re
 import sys
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from contextvars import copy_context
 from dataclasses import dataclass
@@ -130,6 +131,15 @@ class Model:
         self.anthropic = settings.url.rstrip("/") == "https://api.anthropic.com/v1"
         self.worker = ThreadPoolExecutor(1, "model")
         self.log = TrainingLog(settings.training_data) if settings.training_data else None
+        self.usage = {"model_calls": 0, "tokens_read": 0, "tokens_written": 0}
+        self.counting = threading.Lock()
+
+    def count(self, read: int, written: int) -> None:
+        """Add one answered call to usage. A service that reports no token counts adds only the call."""
+        with self.counting:
+            self.usage["model_calls"] += 1
+            self.usage["tokens_read"] += read
+            self.usage["tokens_written"] += written
 
     def name(self, agent: "Agent") -> str:
         return agent.spec.get("model") or self.settings.model
@@ -162,6 +172,7 @@ class Model:
             facts.update(tokens_read=turn.tokens_read, tokens_written=turn.tokens_written)
             facts["calls"] = [call["name"] for call in turn.calls]
             event_log.count(turn.tokens_read, turn.tokens_written)
+            self.count(turn.tokens_read, turn.tokens_written)
             return turn.text, turn.calls
 
     def keep(

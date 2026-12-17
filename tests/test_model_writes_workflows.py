@@ -73,7 +73,7 @@ def test_bad_arguments_and_refusals_go_back_to_the_model(library):
         Author(model, serving.make_server(library, quiet, open_scope=BenchScope)).write, "Anything."
     )
     assert talk["calls"][0]["reply"] == broken and model.seen[-1][-1] == {"role": "user", "content": broken}
-    assert talk["report"] == "Done."
+    assert talk["report"] == "Done." and talk["stopped"] == "answered"
 
 
 def test_the_whole_talk_is_kept_as_training_data_with_its_id(library, tmp_path):
@@ -117,3 +117,19 @@ def test_ollama_is_asked_for_a_workflow_as_text_and_the_server_reads_it(library)
         Author(model, serving.make_server(library, quiet, open_scope=BenchScope)).write, "Take one image."
     )
     assert model.offered["draft_workflow"]["spec"]["type"] == "string" and library.latest("look_once")
+
+
+def test_a_model_still_calling_tools_after_the_last_turn_stops_at_the_step_limit(library):
+    model = ScriptedModel([("Looking.", [call("find_nodes", {"query": "focus"}, n)]) for n in range(2)])
+    talk = anyio.run(
+        Author(model, serving.make_server(library, quiet, open_scope=BenchScope), turns=2).write, "Anything."
+    )
+    assert talk["stopped"] == "step limit" and len(talk["calls"]) == 2 and not model.turns
+
+
+def test_three_refusals_stop_the_conversation(library):
+    model = ScriptedModel([ScopeError("refused")] * 3)
+    talk = anyio.run(
+        Author(model, serving.make_server(library, quiet, open_scope=BenchScope)).write, "Anything."
+    )
+    assert talk["stopped"] == "refused" and talk["calls"] == []

@@ -5,11 +5,46 @@ import sys
 from argparse import Namespace
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).parents[1] / "benchmarks"))
 import factory as factory_module  # noqa: E402
 from factory import Factory, Status  # noqa: E402
 
+from workflow_server.agents import Model  # noqa: E402
 from workflow_server.challenge import Task  # noqa: E402
+from workflow_server.settings import AgentSettings  # noqa: E402
+
+
+@pytest.mark.parametrize(
+    ("url", "answer"),
+    [
+        (
+            "http://127.0.0.1:11434",
+            {"message": {"content": "hi"}, "prompt_eval_count": 1200, "eval_count": 80},
+        ),
+        (
+            "https://api.example.com/v1",
+            {
+                "choices": [{"message": {"content": "hi"}}],
+                "usage": {"prompt_tokens": 1200, "completion_tokens": 80},
+            },
+        ),
+    ],
+)
+def test_the_model_counts_calls_and_tokens(monkeypatch, url, answer):
+    model = Model(AgentSettings(url=url, model="m"))
+    monkeypatch.setattr(model, "_post", lambda path, body, limit: answer)
+    for _ in range(2):
+        assert model.chat("m", [{"role": "user", "content": "hello"}], [], 10)[0] == "hi"
+    assert model.usage == {"model_calls": 2, "tokens_read": 2400, "tokens_written": 160}
+
+
+def test_a_service_without_token_counts_still_counts_calls(monkeypatch):
+    model = Model(AgentSettings(url="https://api.example.com/v1", model="m"))
+    monkeypatch.setattr(model, "_post", lambda path, body, limit: {"choices": [{"message": {"content": ""}}]})
+    model.chat("m", [], [], 10)
+    assert model.usage == {"model_calls": 1, "tokens_read": 0, "tokens_written": 0}
 
 
 class Costed(Factory):
