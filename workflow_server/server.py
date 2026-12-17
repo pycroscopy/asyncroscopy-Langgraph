@@ -1,5 +1,6 @@
 """The MCP server that agents use: its tools, and the queue that does one run at a time on the microscope."""
 
+import json
 import threading
 import time
 import uuid
@@ -84,10 +85,21 @@ class Lenient(Middleware):
             found = problem.__cause__.errors() if hasattr(problem.__cause__, "errors") else []
             problems = [f"{'.'.join(map(str, one['loc']))}: {one['msg']}" for one in found] or [str(problem)]
             return ToolResult(
-                structured_content=authoring.fail(
-                    problems, "nothing was done. Call the tool again with the inputs it lists"
-                )
+                structured_content=authoring.fail(problems, await self.how_to_call(context, found))
             )
+
+    @staticmethod
+    async def how_to_call(context: MiddlewareContext[CallToolRequestParams], found: list[dict]) -> str:
+        """Name the inputs the tool takes. Keys it does not take belong inside its one object input, when it has one."""
+        name = context.message.name
+        tool = await context.fastmcp_context.fastmcp.get_tool(name) if context.fastmcp_context else None
+        takes = (tool.parameters.get("properties") or {}) if tool else {}
+        if not takes:
+            return "nothing was done. Call the tool again with the inputs it lists"
+        extra = [str(one["loc"][-1]) for one in found if one.get("type") == "unexpected_keyword_argument"]
+        objects = [key for key, rule in takes.items() if "object" in json.dumps(rule)]
+        inside = f" Put {', '.join(extra)} inside {objects[0]}." if extra and len(objects) == 1 else ""
+        return f"nothing was done. {name} takes only {', '.join(takes)}.{inside} Call it again"
 
 
 class CallLog(Middleware):

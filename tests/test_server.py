@@ -170,6 +170,10 @@ def test_mistakes_are_answers_and_not_errors(bench):
     assert "speed" in bench.call("run_workflow", name="contrast_sweep", speed=3)["problems"][0]
     assert "no run" in bench.call("workflow_status", run_id="x")["problems"][0]
     assert "no run" in bench.call("stop_workflow", run_id="x")["problems"][0]
+    wrong = bench.call("draft_workflow", action="create", name="other", nodes={}, edges=[])
+    assert (
+        "takes only action, name, spec" in wrong["next"] and "Put nodes, edges inside spec" in wrong["next"]
+    )
 
 
 def test_a_failed_run_says_where(bench):
