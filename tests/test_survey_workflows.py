@@ -17,6 +17,7 @@ names = [
     "map_region",
     "particle_spectra",
     "raster_count",
+    "raster_count_tiled",
     "spectrum_at_best_region",
     "spectrum_at_point",
     "spectrum_on_feature",
@@ -176,7 +177,7 @@ def test_a_count_over_several_tiles_counts_each_particle_once(shipped):
     spots = scattered(400, 2.2e-6)
     scope = WanderingScope(spots, scales=(1.0,))
     scope.angle = 0.0
-    record = shipped.workflow("raster_count").run(
+    record = shipped.workflow("raster_count_tiled").run(
         scope,
         {
             "x_m": 0.0,
@@ -417,3 +418,15 @@ def test_tem_survey_recovers_rotation_and_centre():
     assert shift == pytest.approx([-34e-9, -48e-9], abs=2e-9)
     with pytest.raises(ValueError, match="Unreliable TEM/STEM"):
         align_survey(np.zeros_like(camera), scan, 2e-9, 2e-9)
+
+
+
+def test_a_map_over_a_blank_area_goes_on_without_the_calibration(shipped):
+    scope = WanderingScope(np.array([[5e-5, 5e-5, 3e-8]]))
+    learned = shipped.workflow("calibrate_stage").run(scope, {"fov_m": 1e-6, "size": 512, "must_match": False})
+    assert learned["status"] == "done" and learned["outputs"]["matched"] is False and learned["outputs"]["turn"] is None
+    record = shipped.workflow("map_region").run(
+        scope, {"width_m": 1.6e-6, "height_m": 1e-6, "fov_m": 1e-6, "size": 512, "scale": 0.9}
+    )
+    assert record["status"] == "done", record["error"]
+    assert record["outputs"]["calibrated"] is False and record["outputs"]["scale"] == 0.9
