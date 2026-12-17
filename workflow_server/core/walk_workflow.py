@@ -10,7 +10,7 @@ import time
 import uuid
 from typing import Any, Callable, Iterator, TypedDict
 
-from .expressions import Names, evaluate, fill, is_expression
+from .expressions import Names, NotReady, evaluate, fill, is_expression
 from .roles import NodeKind, Rules, ScopeError, Stopped, TextEnum, check_args, roles
 from .scope import Scope, plain
 from .steps import steps
@@ -210,7 +210,10 @@ def check_outputs(gives: Rules, got: Names) -> None:
 
 
 def said_plainly(problem: Exception) -> str:
-    """The error in words a model can act on. A KeyError on its own says only the missing key."""
+    """The error in words a model can act on. A KeyError on its own says only the missing key.
+    NotReady, an output that a node has not made yet, already says so in words."""
+    if isinstance(problem, NotReady) and problem.args:
+        return str(problem.args[0])
     if isinstance(problem, KeyError) and problem.args:
         return f"an object it was given has no key {problem.args[0]!r}; read the outputs of the node that made it"
     return str(problem)

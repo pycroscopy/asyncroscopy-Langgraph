@@ -391,3 +391,10 @@ def test_text_inside_a_list_is_refused_when_drafted():
     )
     assert any("shift_low[1] is the text '0'; write the number without quotes" in p for p in problems)
     assert any("shift_high[0] is the text '-{shift.x_m}'" in p and "{-shift.x_m}" in p for p in problems)
+
+
+def test_an_output_not_made_yet_keeps_its_own_words():
+    from workflow_server.core.expressions import NotReady
+    from workflow_server.core.walk_workflow import said_plainly
+
+    assert said_plainly(NotReady("save_stage has no output yet")) == "save_stage has no output yet"

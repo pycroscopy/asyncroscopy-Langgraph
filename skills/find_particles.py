@@ -6,7 +6,7 @@ workflow_server/roles.py: 4a02f8766a373842af421f07e2d27b60ddc5191966be60fb3c318b
 workflow_server/expressions.py: a1e5265672788089236c4bed442bf1a2e52d52799515e556d2cb2b95cfdadb2e
 workflow_server/steps.py: 4cd2ce272022cbe9793bad2f136fc1df2a5d1423e4d72057501b0ea748c6f37a
 workflow_server/scope.py: 7e3e44b882f11f1eb22ba111b430e6740305044e242e81ca4dee5e5e5c9f19af
-workflow_server/walk_workflow.py: f0627d7e379d2fd01c3c6f8a577b89bbdf371029b288873b51ad43f3a66bc1f2
+workflow_server/walk_workflow.py: b9025074461708cd799aa6caa90e0d8ed5efbf314009159d216d0c128fc0f3f6
 workflow_server/particle_survey.py: bec4d6fcb6feafd4df95f2bea7f01b897ae75000cfcb3a9d43b04f731ef314c7
 workflow_server/tem_camera.py: e1fbd5ddbc30972d13e20b5e9893a6f495146922230d67913fd61ae3cff15c31
 workflow_server/particle_scope.py: 0aa666ea2f874838ee6923bae15c19df728c03fb48dc5848d9ffc00b02e4b398
@@ -2493,7 +2493,10 @@ def check_outputs(gives: Rules, got: Names) -> None:
 
 
 def said_plainly(problem: Exception) -> str:
-    """The error in words a model can act on. A KeyError on its own says only the missing key."""
+    """The error in words a model can act on. A KeyError on its own says only the missing key.
+    NotReady, an output that a node has not made yet, already says so in words."""
+    if isinstance(problem, NotReady) and problem.args:
+        return str(problem.args[0])
     if isinstance(problem, KeyError) and problem.args:
         return f"an object it was given has no key {problem.args[0]!r}; read the outputs of the node that made it"
     return str(problem)
