@@ -117,6 +117,9 @@ Needle 3 (`Cactus-Compute/needle3`, 121M parameters) was tested as a replacement
 | Needle 3, LoRA 3 epochs, lr 1e-4 | 23 | 0 | |
 | Needle 3, LoRA 2 epochs, lr 3e-4 | 26 | 2 | |
 | Needle 3 run 2, given only the right tool | | 2 | |
+| Needle 3 run 3: 5000 examples rewritten in metres, 4 epochs, rank 32, request rewritten the same way | 26 (22 exact) | 5; fresh 12: 7 | 0.25–0.43 s on CPU |
+
+Run 3 got 98 of 100 of its own template examples exact, but only 22 of the 42 handwritten requests. It learned the templates, not the task. Its number errors are copy slips (`3e-06` became `3e-05`, `2.5e-08` became `2e-08`).
 
 The LoRA runs used 600 template examples worded unlike the test (`cactus finetune`, on the GPU in WSL with `XLA_FLAGS=--xla_gpu_autotune_level=0`, without which compiling stalled). Needle drops exponents and units (`3 um` became 3 or 3e-07, `1.2e-5 m` became 1.2). Its own grounding check refuses the converted numbers it did get right. In an earlier test on stub tools it could not set focus or stage height from a measurement (0 of 10), because it cannot compute a value from a tool result. No route was better with Needle, so it is not in the code. The scripts were scratch files and are not kept.
 
