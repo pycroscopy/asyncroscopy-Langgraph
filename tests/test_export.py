@@ -307,3 +307,11 @@ def test_export_tracks_one_frame_per_call_with_no_stage_moves(skills, monkeypatc
     assert calls == ["scan", "scan"]
     assert second["factor"] == pytest.approx(0.8, abs=0.01)
     assert second["centre_m"] == pytest.approx([1e-6 + 8 * pitch, -2e-6], abs=0.1 * pitch)
+
+
+def test_any_workflow_that_uses_a_particle_step_exports_the_particle_modules() -> None:
+    from workflow_server.export import uses_particle_modules
+
+    plain = {"w": {"nodes": {"sum": {"step": "calculate", "with": {"value": 1}}}}}
+    moved = {"w": {"nodes": {"move": {"step": "movement_factor", "with": {}}}}}
+    assert not uses_particle_modules(plain) and uses_particle_modules(moved)

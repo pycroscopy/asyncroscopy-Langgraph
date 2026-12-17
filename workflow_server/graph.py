@@ -561,11 +561,12 @@ class Workflow(Entry):
             for key in sorted(set(given) - set(takes))
         ]
         for key, rule in takes.items():
-            if key not in given:
+            if key not in given or (given[key] is None and "default" not in rule):
                 if "default" not in rule:
                     about = f"{rule.get('type', 'any')} {rule.get('unit', '')}: {rule.get('doc', '')}"
                     bad.append(f"node {name}: {target} needs {key} ({about})")
             elif not list(expressions_in(given[key])):
+                bad += self._unbraced_problems(f"node {name} {key}", given[key])
                 try:
                     check_value(f"node {name} {key}", given[key], rule)
                 except ValueError as problem:
@@ -576,12 +577,22 @@ class Workflow(Entry):
             bad += self._reference_problems(f"node {name}", text, name, links)
         return bad
 
+    def _unbraced_problems(self, where: str, value: Any) -> list[str]:
+        """A text that names a node's output, such as "stage.z_m + 1e-6", stays text: only braces make it a value."""
+        if not isinstance(value, str):
+            return []
+        named = [found for found in re.findall(r"\b([a-z_][a-z0-9_]*)\.[a-z_]", value) if found in self.nodes]
+        if not named and "inputs." not in value:
+            return []
+        return [f"{where} is the text {value!r}; to compute it, put it in braces: {{{value}}}"]
+
     def _type_problems(self, where: str, value: Any, rule: Rule) -> list[str]:
         """What a run would refuse: value is one whole output or input, as "{node.output}", whose type the rule does
         not take. Only the types check_value enforces are compared, and a number may still be a whole number."""
         given = self._source_rule(value[1:-1]).get("type") if is_expression(value) else None
         wanted = rule.get("type")
-        if given is None or given == wanted or given not in types or wanted not in types:
+        known = {*types, "image"}
+        if given is None or given == wanted or given not in known or wanted not in known:
             return []
         if {given, wanted} <= {ValueType.NUMBER, ValueType.INTEGER}:
             return []
@@ -594,6 +605,8 @@ class Workflow(Entry):
             tree = parse(text)
         except ValueError:
             return {}
+        if isinstance(tree, ast.Name) and tree.id in self.sound and not self.sound[tree.id].get("collect"):
+            return {"type": ValueType.OBJECT}
         if not (isinstance(tree, ast.Attribute) and isinstance(tree.value, ast.Name)):
             return {}
         owner, field = tree.value.id, tree.attr

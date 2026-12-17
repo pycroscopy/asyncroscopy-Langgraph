@@ -300,5 +300,9 @@ def check_args(where: str, args: dict[str, Any], rules: dict[str, Rule]) -> dict
         elif "default" in rule:
             done[name] = rule["default"]
         else:
-            raise ValueError(f"{where} needs {name}")
+            given = ", ".join(sorted(args)) or "nothing"
+            raise ValueError(
+                f"{where} needs {name}, but it was given {given}. Give {name} a default, or measure it inside "
+                "the workflow, unless the request names it as an input"
+            )
     return done

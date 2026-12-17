@@ -217,7 +217,7 @@ def test_listing_puts_what_can_run_first_and_names_the_servers(library, sweep):
         "description": "Take an image, then hand it to another server's tool.",
         "nodes": {
             "look": {"act": "acquire.image"},
-            "fix": {"tool": "pytemlib.adjust_contrast", "with": {"image": "look.image"}},
+            "fix": {"tool": "pytemlib.adjust_contrast", "with": {"image": "{look.image}"}},
         },
         "edges": [["start", "look"], ["look", "fix"], ["fix", "end"]],
         "outputs": {},

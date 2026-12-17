@@ -266,3 +266,79 @@ def test_a_branch_that_the_inputs_rule_out_needs_none_of_its_roles():
 def test_a_wrong_choice_shows_the_value_that_was_sent():
     with pytest.raises(ValueError, match=r"kind='min' must be one of"):
         check_value("kind", "min", {"type": "string", "choices": ["lowest", "highest"]})
+
+
+def drafted(nodes: dict, edges: list) -> list[str]:
+    return Workflow({"name": "t", "description": "A test.", "nodes": nodes, "edges": edges}).problems()
+
+
+def test_a_reference_without_braces_is_refused():
+    problems = drafted(
+        {
+            "here": {"read": "stage.move"},
+            "sum": {"step": "calculate", "with": {"value": "here.z_m + 1e-6"}},
+        },
+        [["start", "here"], ["here", "sum"], ["sum", "end"]],
+    )
+    assert any("put it in braces: {here.z_m + 1e-6}" in problem for problem in problems), problems
+
+
+def test_an_image_given_where_a_list_is_needed_is_refused():
+    problems = drafted(
+        {
+            "photo": {"act": "acquire.image", "with": {"size": 64}},
+            "focus": {
+                "step": "tilt_focus",
+                "with": {
+                    "now_m": 0,
+                    "low_m": -1e-6,
+                    "high_m": 1e-6,
+                    "shift_low": "{photo.image}",
+                    "shift_high": [0, 0],
+                    "tilt_rad": 0.01,
+                },
+            },
+        },
+        [["start", "photo"], ["photo", "focus"], ["focus", "end"]],
+    )
+    assert any("shift_low must be list, but {photo.image} gives an image" in p for p in problems), problems
+
+
+def test_null_is_not_a_value_for_a_needed_input():
+    problems = drafted(
+        {"sum": {"step": "calculate", "with": {"value": None}}},
+        [["start", "sum"], ["sum", "end"]],
+    )
+    assert any("calculate needs value" in problem for problem in problems), problems
+
+
+def test_a_missing_input_says_what_was_given():
+    from workflow_server.roles import check_args
+
+    with pytest.raises(ValueError, match="needs stage_x_m, but it was given smallest_m"):
+        check_args(
+            "workflow w",
+            {"smallest_m": 1e-8},
+            {"smallest_m": {"type": "number"}, "stage_x_m": {"type": "number"}},
+        )
+
+
+def test_a_whole_node_given_where_a_list_is_needed_is_refused():
+    problems = drafted(
+        {
+            "here": {"read": "stage.move"},
+            "focus": {
+                "step": "tilt_focus",
+                "with": {
+                    "now_m": 0,
+                    "low_m": -1e-6,
+                    "high_m": 1e-6,
+                    "shift_low": "{here}",
+                    "shift_high": [0, 0],
+                    "tilt_rad": 0.01,
+                },
+            },
+        },
+        [["start", "here"], ["here", "focus"], ["focus", "end"]],
+    )
+    assert any("shift_low must be list, but {here} gives an object" in p for p in problems), problems

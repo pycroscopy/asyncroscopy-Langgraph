@@ -18,10 +18,13 @@ import tempfile
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
+from typing import Any
 
+from . import steps as step_module
 from .challenge import TASKS, Task
 from .graph import Agent, Entry
 from .library import Drafts, Library
+from .particle_scope import survey_ports
 
 PACKAGE = Path(__file__).parent
 MODULES = ("roles", "expressions", "steps", "scope", "walk_workflow")
@@ -180,6 +183,18 @@ def joined(parts: list[ModulePart], extra: list[str]) -> list[str]:
     return imports
 
 
+def uses_particle_modules(specs: dict[str, dict[str, Any]]) -> bool:
+    """Whether a workflow needs the particle modules: it uses one of their steps, their camera survey or a survey scan."""
+    for spec in specs.values():
+        for node in (spec.get("nodes") or {}).values():
+            step = step_module.steps.get(node.get("step", ""))
+            if step and step.work.__module__.rsplit(".", 1)[-1] in PARTICLE_MODULES:
+                return True
+            if node.get("act") == "acquire.tem_particles" or survey_ports(node):
+                return True
+    return False
+
+
 def assemble(task: Task, library: Library | None = None, workflow_name: str = "") -> tuple[str, ExportReport]:
     """The text of the skill file for task, and a report of what went into it. workflow_name replaces the task's own workflow."""
     task = Task(task)
@@ -192,7 +207,7 @@ def assemble(task: Task, library: Library | None = None, workflow_name: str = ""
         if library is None:
             book.close()
             book.library.close()
-    particle = task == Task.FIND_PARTICLES
+    particle = uses_particle_modules(specs)
     modules = MODULES + PARTICLE_MODULES if particle else MODULES
     parts = [flatten(name) for name in modules]
     runner = "run_particle_spec" if particle else "run_spec"
