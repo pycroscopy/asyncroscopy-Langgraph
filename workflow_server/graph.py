@@ -566,13 +566,15 @@ class Workflow(Entry):
                     about = f"{rule.get('type', 'any')} {rule.get('unit', '')}: {rule.get('doc', '')}"
                     bad.append(f"node {name}: {target} needs {key} ({about})")
             elif not list(expressions_in(given[key])):
-                bad += self._unbraced_problems(f"node {name} {key}", given[key])
+                bad += self._unbraced_problems(f"node {name} {key}", given[key], rule.get("unit", ""))
                 try:
                     check_value(f"node {name} {key}", given[key], rule)
                 except ValueError as problem:
                     bad.append(str(problem))
             else:
                 bad += self._type_problems(f"node {name} {key}", given[key], rule)
+                if isinstance(given[key], (list, dict)):
+                    bad += self._unbraced_problems(f"node {name} {key}", given[key], rule.get("unit", ""))
                 if isinstance(given[key], list) and len(given[key]) < rule.get("min_items", 0):
                     bad.append(
                         f"node {name} {key} holds {len(given[key])} items; it needs {rule['min_items']} or more"
@@ -581,10 +583,27 @@ class Workflow(Entry):
             bad += self._reference_problems(f"node {name}", text, name, links)
         return bad
 
-    def _unbraced_problems(self, where: str, value: Any) -> list[str]:
-        """A text that names a node's output, such as "stage.z_m + 1e-6", stays text: only braces make it a value."""
-        if not isinstance(value, str):
+    def _unbraced_problems(self, where: str, value: Any, unit: str = "") -> list[str]:
+        """A text that names a node's output, such as "stage.z_m + 1e-6", stays text: only braces make it a value.
+        Items of a list and fields of an object are read the same way. In a list with a unit, a number written as
+        text, such as "0", is text too."""
+        if isinstance(value, list):
+            return [
+                bad
+                for i, item in enumerate(value)
+                for bad in self._unbraced_problems(f"{where}[{i}]", item, unit)
+            ]
+        if isinstance(value, dict):
+            return [
+                bad for key, item in value.items() for bad in self._unbraced_problems(f"{where}.{key}", item)
+            ]
+        if not isinstance(value, str) or is_expression(value):
             return []
+        if "{" in value:
+            whole = value.replace("{", "").replace("}", "")
+            return [f"{where} is the text {value!r}; only a whole value in braces is computed: {{{whole}}}"]
+        if unit and re.fullmatch(r"\s*[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?\s*", value):
+            return [f"{where} is the text {value!r}; write the number without quotes"]
         named = [found for found in re.findall(r"\b([a-z_][a-z0-9_]*)\.[a-z_]", value) if found in self.nodes]
         if not named and "inputs." not in value:
             return []

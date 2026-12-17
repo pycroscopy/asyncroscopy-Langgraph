@@ -370,3 +370,24 @@ def test_a_key_on_a_list_of_outputs_reads_every_item():
     assert evaluate("look.all.x_m", {"look": {"all": tries}}) == [1.0, 2.0]
     with pytest.raises(ValueError, match="has no 'y_m'"):
         evaluate("look.all.y_m", {"look": {"all": tries}})
+
+
+def test_text_inside_a_list_is_refused_when_drafted():
+    shifts = {"step": "image_shift", "with": {"before": "{look.image}", "after": "{look.image}"}}
+    focus = {
+        "step": "tilt_focus",
+        "with": {
+            "now_m": 0,
+            "low_m": -1e-6,
+            "high_m": 1e-6,
+            "shift_low": ["{shift.x_m}", "0"],
+            "shift_high": ["-{shift.x_m}", "{shift.y_m}"],
+            "tilt_rad": 0.01,
+        },
+    }
+    problems = drafted(
+        {"look": {"act": "acquire.image"}, "shift": shifts, "focus": focus},
+        [["start", "look"], ["look", "shift"], ["shift", "focus"], ["focus", "end"]],
+    )
+    assert any("shift_low[1] is the text '0'; write the number without quotes" in p for p in problems)
+    assert any("shift_high[0] is the text '-{shift.x_m}'" in p and "{-shift.x_m}" in p for p in problems)
