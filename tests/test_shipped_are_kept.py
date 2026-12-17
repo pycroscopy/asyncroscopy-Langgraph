@@ -82,3 +82,16 @@ def test_every_shipped_proof_still_matches_its_workflow():
     ]
     source.close()
     assert not stale, f"prove these again on the twin, or undo the change: {stale}"
+
+
+def test_the_served_drafts_keep_one_version_of_each_shipped_workflow(tmp_path):
+    # serve keeps its drafts in a file and adds the shipped workflows at every start
+    counts = []
+    for _ in range(2):
+        library = Library(tmp_path / "w.db", seed=False)
+        drafts = Drafts.beside(library, shipped=True)
+        counts.append(len(drafts.rows("select 1 from versions")))
+        assert drafts.latest("spectrum_on_feature")["author"] == Author.SHIPPED
+        drafts.close()
+        library.close()
+    assert counts[0] == counts[1] > 0

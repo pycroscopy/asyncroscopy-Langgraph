@@ -647,11 +647,12 @@ class Drafts(Library):
             self.add_shipped()
 
     @classmethod
-    def beside(cls, library: Library) -> "Drafts":
+    def beside(cls, library: Library, shipped: bool = False) -> "Drafts":
         """The drafts that the MCP server keeps in a file next to the library, so they last until they are proven."""
         return cls(
             library,
             ":memory:" if library.path == ":memory:" else Path(library.path).with_suffix(".drafts.db"),
+            shipped,
         )
 
     def served(self, alias: str) -> str:
@@ -680,7 +681,7 @@ class Drafts(Library):
                 self._store(entry(spec, book).check(), guide, Author.SHIPPED, "")
                 warnings.warn(f"{name} is shipped again as the repository has it; {note}", stacklevel=2)
                 continue
-            now = self.library.latest(name)
+            now = mine or self.library.latest(name)  # a draft kept in a file hides the library's version
             if not now or now["spec"] != spec or now["guide"] != guide:
                 self._store(entry(spec, book).check(), guide, Author.SHIPPED, "")
 

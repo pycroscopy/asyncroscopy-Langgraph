@@ -840,6 +840,7 @@ def test_two_microscopes_need_a_choice(library, monkeypatch):
         ({"servers": {"a": {"url": "http://me:pw@x/mcp"}}}, "token_env"),
         ({"servers": {"a": {"url": "ftp://x"}}}, "not an http"),
         ({"servers": {"a": {"url": "http://x/mcp", "exclude": "twin"}}}, "exclude must be a list"),
+        ({"servers": {"a": {"url": "http://x/mcp", "scan_size": "512"}}}, "scan_size must be a whole number"),
         ({"serverz": {}}, "unknown keys"),
         ({"microscope": "b", "servers": {"a": {"url": "http://x/mcp"}}}, "not one of the enabled"),
         ({"mcp": {"http_port": "x"}}, "http_port"),

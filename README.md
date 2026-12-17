@@ -56,7 +56,7 @@ agent: {model: gemma4:31b, training_data: outputs/training/turns.jsonl}
 search: {model: nomic-embed-text}
 ```
 
-- `servers`: an AutoScript microscope or simulator by `autoscript: HOST:PORT`, or MCP servers by `url`. A server that refuses streamable HTTP, such as pyTEMlib serving SSE at `/mcp`, is tried again over SSE. AutoScript directly is the fastest, because each role is one call. The MCP servers of EDMORE and asyncroscopy give the same workflows through their tools. Every server listed is connected when it is running and skipped when it is not, and the next call tries again; `enabled: false` leaves one out. `exclude` hides tools by name. `token_env` names an environment variable that holds a token.
+- `servers`: an AutoScript microscope or simulator by `autoscript: HOST:PORT`, or MCP servers by `url`. A server that refuses streamable HTTP, such as pyTEMlib serving SSE at `/mcp`, is tried again over SSE. AutoScript directly is the fastest, because each role is one call. The MCP servers of EDMORE and asyncroscopy give the same workflows through their tools. Every server listed is connected when it is running and skipped when it is not, and the next call tries again; `enabled: false` leaves one out. `exclude` hides tools by name. `token_env` names an environment variable that holds a token. `scan_size` is for a microscope that scans at one size only and has no tool to change it, such as the Spectra 300 (`configs/spectra300.yaml`): every scan is taken at that size, whatever size a workflow asks for, and its `pixel_m` gives the true pixel size.
 - `microscope`: the server whose tools become the roles. The tools of a second microscope are not offered, so one workflow cannot drive two instruments.
 - `app`: the Angstrom database. When it is set, the servers saved in Angstrom are connected too.
 - `log`: the folder for the log. The default is the folder `logs` beside the library file. See [The log](#the-log).
@@ -104,7 +104,7 @@ workflow_server --config configs/autoscript.yaml run tem_autofocus
 workflow_server --config configs/autoscript.yaml serve
 ```
 
-The database is `~/.workflow_server/workflows.db`, or `WORKFLOW_SERVER_DB`. It keeps every proven version of every workflow, every run, the fixes that worked and the tries that failed. `run`, `export`, `receipt` and `prove` also see the workflows in `workflow_server/workflows/` that are not proven yet. `serve` keeps the agents' drafts in `workflows.drafts.db`, next to the library.
+The database is `~/.workflow_server/workflows.db`, or `WORKFLOW_SERVER_DB`. It keeps every proven version of every workflow, every run, the fixes that worked and the tries that failed. `run`, `export`, `receipt` and `prove` also see the workflows in `workflow_server/workflows/` that are not proven yet. `serve` keeps the agents' drafts in `workflows.drafts.db`, next to the library. It also serves the workflows in `workflow_server/workflows/` that are not proven yet, as drafts; their cards say `proven: no`.
 
 ## The library holds only proven workflows
 

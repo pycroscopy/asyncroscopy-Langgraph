@@ -286,7 +286,7 @@ class Connected(Scope):
         """Find the roles and the tools that an MCP server offers."""
         one, declared = server.settings, {}
         try:
-            server.scope = open_scope(server.link, one.device or None)
+            server.scope = open_scope(server.link, one.device or None, one.scan_size or None)
             declared = server.scope.declared
         except ScopeError as problem:
             server.instrument = True

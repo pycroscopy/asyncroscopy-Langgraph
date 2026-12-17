@@ -13,7 +13,7 @@ from .tools import Card, tool_inputs
 Reply = dict[str, Any]
 Here = (
     dict[str, Any] | None
-)  # the roles, tools and model that are connected now, or None when nobody has looked
+)  # the roles, tools, model and fixed scan size that are connected now, or None when nobody has looked
 
 
 class FoundKind(TextEnum):
@@ -163,6 +163,9 @@ def can_run_here(needs: set[str], outside: set[str], agents: list[str], here: di
         found["missing_roles"] = missing
     if agents and not here["model"]:
         found["missing_model"] = "no agent model is set in the config"
+    if "acquire.scan" in needs and here.get("scan_size"):
+        size = here["scan_size"]
+        found["scans_at"] = f"{size} x {size} px on this microscope, whatever size is given"
     return found
 
 

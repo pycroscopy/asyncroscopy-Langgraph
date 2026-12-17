@@ -95,7 +95,8 @@ def show_reply(reply: authoring.Reply) -> int:
 
 def serve_agents(desk: Desk) -> int:
     port = desk.args.port or desk.settings.http_port
-    server.serve(Drafts.beside(desk.library), replace(desk.settings, http_port=port))
+    # the shipped workflows that are not proven yet are served too, as drafts, so agents find them
+    server.serve(Drafts.beside(desk.library, shipped=True), replace(desk.settings, http_port=port))
     return 0
 
 

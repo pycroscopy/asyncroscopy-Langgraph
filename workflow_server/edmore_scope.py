@@ -46,18 +46,24 @@ def is_edmore(link: Link) -> bool:
     )
 
 
-def open_scope(link: Link, device: str | None = None) -> McpScope:
+def open_scope(link: Link, device: str | None = None, scan_size: int | None = None) -> McpScope:
     """The scope that fits the server at the other end of link."""
-    return (EdmoreScope if is_edmore(link) else McpScope)(link, device)
+    return (EdmoreScope if is_edmore(link) else McpScope)(link, device, scan_size=scan_size)
 
 
 class EdmoreScope(McpScope):
     """EDMORE's tools, on top of any asyncroscopy commands that the same server has."""
 
-    def __init__(self, link: Link | str | FastMCP, device: str | None = None, timeout: float = 60.0) -> None:
+    def __init__(
+        self,
+        link: Link | str | FastMCP,
+        device: str | None = None,
+        timeout: float = 60.0,
+        scan_size: int | None = None,
+    ) -> None:
         self.last_mode = "tem"  # for a server that does not report its mode
         self.folder = tempfile.TemporaryDirectory(prefix="workflow_server_", ignore_cleanup_errors=True)
-        super().__init__(link, device, timeout)
+        super().__init__(link, device, timeout, scan_size)
 
     def close(self) -> None:
         self.folder.cleanup()

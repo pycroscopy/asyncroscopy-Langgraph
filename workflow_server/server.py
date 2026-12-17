@@ -214,6 +214,7 @@ class RunQueue:
                 "roles": self.roles,
                 "tools": set(self.scope.tools()) if self.scope else set(),
                 "model": bool(self.model),
+                "scan_size": self.scope.info().get("scan_size") if self.scope else None,
             }
             if self.roles is not None
             else None

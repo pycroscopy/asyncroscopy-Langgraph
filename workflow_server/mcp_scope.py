@@ -98,7 +98,13 @@ class McpScope(Scope):
 
     kind = Backend.MCP
 
-    def __init__(self, link: Link | str | FastMCP, device: str | None = None, timeout: float = 60.0) -> None:
+    def __init__(
+        self,
+        link: Link | str | FastMCP,
+        device: str | None = None,
+        timeout: float = 60.0,
+        scan_size: int | None = None,
+    ) -> None:
         super().__init__()
         self.owned = not isinstance(link, Link)
         self.link = Link(link, timeout=timeout) if self.owned else link
@@ -108,6 +114,7 @@ class McpScope(Scope):
         self.acts: dict[str, Callable[..., Values]] = {}
         self.reads: dict[str, Callable[[], Values]] = {}
         self.missing: dict[str, str] = {}  # each role this server cannot offer, and why
+        self.scan_size = scan_size  # from the config: the size every scan has on a server that cannot set it
         self.seen_size: int | None = None  # the scan size of a server that neither sets nor reports it
         try:
             self.published = self._find_published()
@@ -144,6 +151,7 @@ class McpScope(Scope):
             "simulated": self.simulated,
             "unreadable": sorted(self.unreadable),
             "missing": dict(sorted(self.missing.items())),
+            "scan_size": self.scan_size,
         }
 
     def begin(self, run_id: str, what: str, tools: Any = ()) -> None:
@@ -447,7 +455,7 @@ class McpScope(Scope):
         return {}
 
     def _scan(self, size: int, dwell_s: float, fov_m: float | None, detector: str | None) -> Values:
-        self._set_scan_size(size)
+        size = self._set_scan_size(size)
         self._set_and_check("dwell_time", dwell_s)
         if "set_scan_region" in self.commands:  # without the tool nothing can have narrowed the region
             self.command("set_scan_region", [0.0, 0.0, 1.0, 1.0], acts=True)
@@ -467,16 +475,19 @@ class McpScope(Scope):
             pixel_m = self._read_setting("optics.fov")["fov_m"] / size
         return {"image": image, "pixel_m": pixel_m, "key": key}
 
-    def _set_scan_size(self, size: int) -> None:
+    def _set_scan_size(self, size: int) -> int:
+        """Set the scan size. Returns the size the scan will have, which may be the config's scan_size."""
         if "get_imsize" in self.commands and "set_imsize" in self.commands:
             self._set_and_check("imsize", size)
-            return
+            return size
         if "set_imsize" in self.commands:
             self._write_setting("imsize", [size])
-        reported = self._reported_size() or self.seen_size
+        reported = self._reported_size() or self.scan_size or self.seen_size
         if reported is None:  # the first scan shows the size, and _scan refuses it when it is another
-            return
+            return size
         fixed = round(reported)
+        if fixed == self.scan_size and "set_imsize" not in self.commands:
+            return fixed  # the workflow's geometry comes from pixel_m, so it works at this size too
         if size != fixed and "set_imsize" in self.commands:
             raise ScopeError(
                 f"asked for imsize {size}, but the microscope reports {fixed}; nothing was acquired"
@@ -485,6 +496,7 @@ class McpScope(Scope):
             raise ScopeError(
                 f"this server scans {fixed} x {fixed} pixels and has no tool to change that; ask for size {fixed}"
             )
+        return fixed
 
     def _spectrum(self, exposure_s: float, detector: str | None) -> Values:
         detector = (detector or "eds").lower()

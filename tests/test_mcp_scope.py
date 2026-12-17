@@ -778,6 +778,15 @@ def test_the_spectra_scans_at_its_own_size(reach):
     assert server.state["did"].count("scan") == 1
 
 
+def test_the_spectra_scans_at_the_size_in_the_config(reach):
+    server = spectra()
+    scope = reach(server, scan_size=64)
+    scanned = scope.act("acquire.scan", size=2048)  # a workflow's default, such as map_region's
+    assert scanned["image"].shape == (64, 64) and scanned["pixel_m"] == 2e-9
+    assert server.state["did"].count("scan") == 1
+    assert scope.info()["scan_size"] == 64
+
+
 def test_the_spectra_learns_its_size_from_a_refused_scan(reach):
     server = spectra()
     scope = reach(server)

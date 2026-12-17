@@ -27,7 +27,7 @@ text_keys = {
     "search": ("url", "model"),
     "skills": ("url", "folder"),
 }
-server_keys = {"url", "autoscript", "token_env", "device", "enabled", "exclude"}
+server_keys = {"url", "autoscript", "token_env", "device", "enabled", "exclude", "scan_size"}
 
 
 @dataclass(frozen=True)
@@ -38,6 +38,7 @@ class ServerSettings:
     token_env: str = ""
     device: str = ""
     exclude: tuple[str, ...] = ()
+    scan_size: int = 0  # the only scan size of a microscope that cannot set it; 0 when it can or is unknown
 
     def token(self) -> str | None:
         if not self.token_env:
@@ -126,6 +127,9 @@ def server_settings(name: Any, given: Any) -> ServerSettings:
     exclude = given.get("exclude") or []
     if not isinstance(exclude, list) or not all(isinstance(one, str) for one in exclude):
         raise ValueError(f"server {name}: exclude must be a list of tool names; * stands for any letters")
+    scan_size = given.get("scan_size") or 0
+    if not isinstance(scan_size, int) or isinstance(scan_size, bool) or not 0 <= scan_size <= 16384:
+        raise ValueError(f"server {name}: scan_size must be a whole number of pixels, such as 512")
     return ServerSettings(
         str(name),
         url,
@@ -133,6 +137,7 @@ def server_settings(name: Any, given: Any) -> ServerSettings:
         str(given.get("token_env") or ""),
         str(given.get("device") or ""),
         tuple(exclude),
+        scan_size,
     )
 
 
