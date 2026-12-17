@@ -268,3 +268,10 @@ def test_a_second_recheck_of_a_proven_workflow_is_scored_again(monkeypatch):
     first = notebook.evaluate(bench, None, library, "tem_autofocus", "focus_ok", [1, 2, 3])
     again = notebook.evaluate(bench, None, library, "tem_autofocus", "focus_ok", [1, 2, 3], first)
     assert first.proven and again.proven and not again.problem
+
+
+def test_a_correction_with_the_wrong_sign_is_named():
+    reason, within, _ = explain("eucentric_height", {"start_um": 14.8}, {"end_um": 29.8})
+    assert not within and "wrong sign" in reason
+    reason, _, _ = explain("eucentric_height", {"start_um": 14.8}, {"end_um": 20.0})
+    assert "wrong sign" not in reason

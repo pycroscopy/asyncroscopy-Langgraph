@@ -62,6 +62,11 @@ def explain(task, initial, details):
         elif abs(after) >= limit:
             if after == before:
                 message += " No net correction was measured."
+            elif before and after * before > 0 and abs(after - 2 * before) < 0.35 * abs(before):
+                message += (
+                    " The correction had about the right size but the wrong sign: the error doubled."
+                    " Reverse the sign of the correction."
+                )
             elif abs(after) < abs(before):
                 message += " The error decreased but is still outside tolerance."
             else:
