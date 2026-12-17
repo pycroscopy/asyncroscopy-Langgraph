@@ -21,7 +21,7 @@ from pathlib import Path
 
 from .challenge import TASKS, Task
 from .graph import Agent, Entry
-from .library import Drafts, Library, shipped
+from .library import Drafts, Library
 
 PACKAGE = Path(__file__).parent
 MODULES = ("roles", "expressions", "steps", "scope", "walk_workflow")
@@ -312,34 +312,23 @@ def check_skill(text: str) -> list[str]:
     return sorted(set(bad))
 
 
-def mode_folder(task: Task) -> str:
-    """tem or stem: the folder of the task's workflow in the repository."""
-    return next(shipped.rglob(f"{TASKS[Task(task)].workflow}.json")).parent.name
-
-
-def skill_path(folder: str | Path, task: Task, flat: bool = False) -> Path:
-    """Where export writes the task's file: in folder itself when flat, else in its tem or stem subfolder."""
-    return Path(folder) / ("" if flat else mode_folder(task)) / f"{task}.py"
+def skill_path(folder: str | Path, task: Task) -> Path:
+    """Where export writes the task's file. The scorer reads only the files directly in the folder it is given."""
+    return Path(folder) / f"{task}.py"
 
 
 def export(
     folder: str | Path = "skills",
     tasks: list[Task] | None = None,
     library: Library | None = None,
-    flat: bool = False,
 ) -> list[ExportReport]:
-    """Write one skill file per task into folder, and export.json with the hashes.
-
-    The files are sorted into tem and stem as the workflows are. flat puts them all in folder itself: the scorer reads
-    only the files directly in the folder it is given, so the hand-in is a flat export."""
+    """Write one skill file per task into folder, and export.json with the hashes."""
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     reports = []
     for task in tasks or list(Task):
         text, report = assemble(task, library)
-        place = skill_path(folder, task, flat).parent
-        place.mkdir(exist_ok=True)
-        (place / f"{report.task}.py").write_text(text, encoding="utf-8", newline="\n")
+        skill_path(folder, task).write_text(text, encoding="utf-8", newline="\n")
         reports.append(report)
     index = folder / "export.json"
     known = json.loads(index.read_text(encoding="utf-8")) if index.exists() else {}
