@@ -190,6 +190,33 @@ def test_window_edits_the_connected_servers(qt):
     window.close()
 
 
+def test_window_keeps_the_microscope_and_the_servers_in_step(qt):
+    from startup_guis.workflow_server import ServerWindow
+
+    window = ServerWindow()
+    assert window.more.isHidden() and window.microscope.currentData() == "autoscript"
+    window.set_enabled("asyncroscopy_mcp", False)
+    window.choose_microscope("asyncroscopy_mcp")
+    window.edit_address("http://127.0.0.1:8000/mcp")
+    assert window.raw["microscope"] == "asyncroscopy_mcp"
+    assert window.raw["servers"]["asyncroscopy_mcp"] == {"url": "http://127.0.0.1:8000/mcp"}
+    cells = {window.table.item(row, 0).text(): window.table.item(row, 0) for row in range(4)}
+    cells["autoscript"].setCheckState(qt_unchecked())
+    assert window.raw["microscope"] == "asyncroscopy_mcp" and window.validity.text() == "Config is valid"
+    cells["asyncroscopy_mcp"].setCheckState(qt_unchecked())
+    assert "microscope" not in window.raw and window.microscope.currentData() == ""
+    assert window.validity.text() == "Config is valid" and not window.address.isEnabled()
+    window.more_button.click()
+    assert not window.more.isHidden()
+    window.close()
+
+
+def qt_unchecked():
+    from PySide6.QtCore import Qt
+
+    return Qt.CheckState.Unchecked
+
+
 def test_window_starts_the_server_and_closing_it_stops_it(qt, tmp_path, port):
     from startup_guis.workflow_server import ServerWindow
 

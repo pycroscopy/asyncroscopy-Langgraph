@@ -47,7 +47,6 @@ settings = {
     "mcp.http_host": "HTTP host",
     "mcp.http_port": "HTTP port",
     "mcp.allow_network": "Let other computers connect (no login)",
-    "microscope": "Microscope",
     "app": "Angstrom",
     "library.database": "Library file",
     "agent.url": "Model address",
@@ -61,11 +60,12 @@ settings = {
 }
 hints = {
     "mcp.http_host": "127.0.0.1 keeps the server on this computer",
-    "microscope": "the connected server that workflows drive",
     "app": "angstrom, or the path of its database file; blank for off",
     "library.database": "blank for the default",
     "agent.key_env": "the name of an environment variable, not the key",
 }
+basic = {"agent.model"}  # the settings shown without More settings
+automatic = "Automatic: the only one connected"
 numbers = {"mcp.http_port", "agent.max_turns", "agent.context", "agent.timeout_s"}
 columns = ["Name", "Address", "State", "Tools", "Microscope roles"]
 green, red, grey = "#1a7f37", "#cf222e", "#6e7781"
@@ -121,22 +121,28 @@ class ServerWindow(QMainWindow):
     def build(self) -> None:
         self.setWindowTitle("Workflow server")
         self.setStyleSheet(style)
-        self.resize(1240, 900)
+        self.resize(760, 560)
         self.badge, self.validity, self.live = (
             QLabel(),
             QLabel(wordWrap=True),
-            QLabel("Press Refresh to ask the running server"),
+            QLabel(wordWrap=True),
         )
         self.show_badge("not running", grey)
         self.files = QComboBox(minimumWidth=240)
         self.files.addItems([path.name for path in sorted(configs.glob("*.yaml"))])
         self.files.textActivated.connect(lambda name: self.load(configs / name))
         self.start_button, self.stop_button = self.button("Start", self.start), self.button("Stop", self.stop)
-        self.refresh_button = self.button("Refresh connected servers", self.refresh)
+        self.refresh_button = self.button("Check microscope", self.refresh)
         self.start_button.setObjectName("start")
         self.stop_button.setObjectName("stop")
         self.stop_button.setEnabled(False)
 
+        self.microscope, self.address = QComboBox(), QLineEdit()
+        self.microscope.activated.connect(lambda: self.choose_microscope(self.microscope.currentData()))
+        self.address.textEdited.connect(self.edit_address)
+        main = QFormLayout()
+        main.addRow("Microscope", self.microscope)
+        main.addRow("Address", self.address)
         self.fields: dict[str, QLineEdit | QCheckBox] = {}
         form = QWidget()
         rows = QFormLayout(form)
@@ -147,7 +153,7 @@ class ServerWindow(QMainWindow):
             else:
                 field = QLineEdit(placeholderText=hints.get(path, ""), toolTip=hints.get(path, ""))
                 field.textChanged.connect(lambda text, path=path: self.change(path, self.value(path, text)))
-            rows.addRow(label, field)
+            (main if path in basic else rows).addRow(label, field)
             self.fields[path] = field
         area = QScrollArea(widgetResizable=True)
         area.setWidget(form)
@@ -164,15 +170,21 @@ class ServerWindow(QMainWindow):
             box.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
 
         upper, parts = QSplitter(Qt.Orientation.Horizontal), QSplitter(Qt.Orientation.Vertical)
+        self.more = QSplitter(Qt.Orientation.Vertical)
+        self.more.hide()
+        self.more_button = QPushButton("More settings", checkable=True)
+        self.more_button.toggled.connect(self.show_more)
+        connected = self.titled("Connected servers", self.table)
+        connected.layout().addLayout(
+            self.row(self.button("Add server", self.ask_row), self.button("Remove server", self.remove_row))
+        )
         upper.addWidget(self.titled("Settings", area))
         upper.addWidget(self.titled("Config that Start will use", self.preview))
-        for widget in (
-            upper,
-            self.titled("Connected servers", self.table),
-            self.titled("Output", self.output),
-        ):
-            parts.addWidget(widget)
-        parts.setSizes([350, 210, 250])
+        self.more.addWidget(upper)
+        self.more.addWidget(connected)
+        parts.addWidget(self.more)
+        parts.addWidget(self.titled("Output", self.output))
+        parts.setSizes([560, 250])
         page = QWidget()
         layout = QVBoxLayout(page)
         layout.addLayout(
@@ -181,8 +193,10 @@ class ServerWindow(QMainWindow):
                 self.files,
                 self.button("Open", self.open),
                 self.button("Save as", self.save),
+                self.more_button,
             )
         )
+        layout.addLayout(main)
         layout.addWidget(parts, 1)
         layout.addWidget(self.validity)
         layout.addLayout(
@@ -190,13 +204,15 @@ class ServerWindow(QMainWindow):
                 self.start_button,
                 self.stop_button,
                 self.badge,
-                self.button("Add server", self.ask_row),
-                self.button("Remove server", self.remove_row),
                 self.refresh_button,
-                self.live,
             )
         )
+        layout.addWidget(self.live)
         self.setCentralWidget(page)
+
+    def show_more(self, on: bool) -> None:
+        self.more.setVisible(on)
+        self.resize(*(1240, 960) if on else (760, 560))
 
     def button(self, text: str, action: Any) -> QPushButton:
         button = QPushButton(text)
@@ -247,6 +263,7 @@ class ServerWindow(QMainWindow):
                 "" if value is None else str(value)
             )
         self.loading = False
+        self.live.clear()
         self.files.setCurrentIndex(self.files.findText(Path(path).name))
         self.show_rows()
         self.validate()
@@ -295,7 +312,53 @@ class ServerWindow(QMainWindow):
         servers = self.raw.get("servers")
         return servers if isinstance(servers, dict) else {}
 
+    def show_microscope(self) -> None:
+        name = str(self.raw.get("microscope") or "")
+        self.microscope.clear()
+        self.microscope.addItem(automatic, "")
+        for server in self.servers():
+            self.microscope.addItem(str(server), server)
+        self.microscope.setCurrentIndex(self.microscope.findData(name))
+        entry = self.servers().get(name) or {}
+        self.address.setText(str(entry.get("url") or entry.get("autoscript") or ""))
+        self.address.setEnabled(name in self.servers())
+
+    def choose_microscope(self, name: str) -> None:
+        """Make a server the microscope. This also enables it, so the two cannot disagree."""
+        if name:
+            self.set_enabled(name, True)
+        self.change("microscope", name or None)
+        self.show_rows()
+
+    def edit_address(self, text: str) -> None:
+        self.set_address(self.microscope.currentData(), text)
+        self.show_table()
+
+    def set_address(self, name: str, text: str) -> None:
+        entry = {
+            key: value
+            for key, value in (self.servers().get(name) or {}).items()
+            if key not in ("url", "autoscript")
+        }
+        entry["url" if "://" in text else "autoscript"] = text.strip()
+        self.change("servers", {**self.servers(), name: entry})
+
+    def set_enabled(self, name: str, on: bool) -> None:
+        entry = {key: value for key, value in (self.servers().get(name) or {}).items() if key != "enabled"}
+        self.change("servers", {**self.servers(), name: entry if on else {**entry, "enabled": False}})
+        if not on:
+            self.release(name)
+
+    def release(self, name: str) -> None:
+        """A server that is off or removed cannot stay the microscope."""
+        if self.raw.get("microscope") == name:
+            self.change("microscope", None)
+
     def show_rows(self) -> None:
+        self.show_microscope()
+        self.show_table()
+
+    def show_table(self) -> None:
         self.loading = True
         live = {server["name"]: server for server in self.reply.get("servers", [])}
         names = list(dict.fromkeys([*self.servers(), *live]))
@@ -337,15 +400,11 @@ class ServerWindow(QMainWindow):
         if self.loading:
             return
         name = self.table.item(item.row(), 0).text()
-        entry = dict(self.servers().get(name) or {})
         if item.column() == 1:
-            entry = {key: value for key, value in entry.items() if key not in ("url", "autoscript")}
-            entry["url" if "://" in item.text() else "autoscript"] = item.text().strip()
-        elif item.checkState() == Qt.CheckState.Checked:
-            entry.pop("enabled", None)
+            self.set_address(name, item.text())
         else:
-            entry["enabled"] = False
-        self.change("servers", {**self.servers(), name: entry})
+            self.set_enabled(name, item.checkState() == Qt.CheckState.Checked)
+        self.show_microscope()
 
     def ask_row(self) -> None:
         name, accepted = QInputDialog.getText(
@@ -367,6 +426,7 @@ class ServerWindow(QMainWindow):
             self.change(
                 "servers", {name: entry for name, entry in self.servers().items() if name != item.text()}
             )
+            self.release(item.text())
             self.show_rows()
         else:
             self.show_output("Select a server of this config first")
@@ -389,7 +449,10 @@ class ServerWindow(QMainWindow):
     def show_reply(self, reply: dict) -> None:
         self.reply = reply
         self.refresh_button.setEnabled(True)
-        self.live.setText(reply.get("problem") or f"Microscope: {reply.get('microscope') or 'none'}")
+        name = reply.get("microscope")
+        self.live.setText(
+            f"Microscope connected: {name}" if name else reply.get("problem") or "No microscope"
+        )
         self.show_rows()
 
     # the server process

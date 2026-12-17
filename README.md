@@ -71,7 +71,7 @@ Start the microscope first, from its own repository: the EDMORE twin (`python -m
 python startup_scripts/workflow_server.py --yaml configs/autoscript.yaml
 ```
 
-It starts the workflow MCP server at `http://127.0.0.1:8006/mcp`. `startup_guis/workflow_server.py` does the same in a window: it edits the config, starts and stops the server, and shows the connected servers and their roles.
+It starts the workflow MCP server at `http://127.0.0.1:8006/mcp`. `startup_guis/workflow_server.py` does the same in a window: choose the microscope, check its address and the model, and press Start. **More settings** shows the rest of the config, and the connected servers and their roles.
 
 ## Use it from the GUI
 
