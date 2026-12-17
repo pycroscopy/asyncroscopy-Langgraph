@@ -23,7 +23,7 @@ The delivered files use no LLM, no network and no `twin.*` call.
 
 ## Results
 
-The five shipped skills on a fresh twin, seeds 100 to 104 (commit c0f526d): **25 of 25 passed, score 0.940.** find_particles is Aidan Swanger's (pycroscopy/asyncroscopy-Langgraph#7), with F1 0.79 to 0.95.
+The five shipped skills on a fresh twin, seeds 100 to 104: **25 of 25 passed**, score 0.940 at commit c0f526d and 0.952 at 020e4f3. find_particles is Aidan Swanger's (pycroscopy/asyncroscopy-Langgraph#7), with F1 0.79 to 0.95.
 
 People wrote those five workflows, and the factory checked them. A model wrote none of them from an empty library. We tested that with gpt-4.1-mini, 10 trials per task, with no workflows, no hints and no help:
 
@@ -41,6 +41,7 @@ Each trial before and after the checks had two rounds: a draft and one repair. T
 
 - **Wiring.** Most early drafts failed on mistakes that a check can catch before any twin time. We moved those checks into the draft check. They are general, and none names a task. The share of drafts that crashed did not fall (65 of 100 before, 69 of 100 after), because the crashes moved to later mistakes. Of those later mistakes, 11 had a pattern a check can catch, text inside a list. Commit 44301da now refuses it.
 - **Method.** After the fixes, the drafts that ran still missed. An autofocus that never corrects, a C2 sweep that moves both lens settings together, an eucentric height that measures nothing: the model does not know the measurement. Six rounds did not help: late drafts ran clean on every seed and still failed. With gemma4:31b and the full library, the seven-stage factory wrote a tem_autofocus that passed 5 of 5 holdout seeds (RESULTS.md). The method came from the library, not from the model.
+- **Structure.** The end-to-end session then changed how the model sees a workflow (commit c20f428). Nodes run in the order listed, view_workflow shows the JSON that draft_workflow takes, and each card gives a node to copy. The twin's ground truth judged six requests, from an empty library: gpt-4.1-mini met 9 of 18 goals (0 of 18 before) and gemma4:31b 8 of 8 (6 of 8 before). Autofocus and eucentric height stayed at 0. Those runs are in that session's notes, not in benchmarks/logs.
 - **The twin.** Our EDMORE copy lacks its PR #12, so a seed's start depends on what ran before. We scored only on a freshly started twin with no other client.
 
 ## What the numbers show
