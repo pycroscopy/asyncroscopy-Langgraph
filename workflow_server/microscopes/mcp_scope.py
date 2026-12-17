@@ -99,11 +99,12 @@ class McpScope(Scope):
         device: str | None = None,
         timeout: float = 60.0,
         scan_size: int | None = None,
+        tiled: str | None = None,
     ) -> None:
         super().__init__()
         self.owned = not isinstance(link, Link)
         self.link = Link(link, timeout=timeout) if self.owned else link
-        self.url, self.device = self.link.url, device
+        self.url, self.device, self.tiled = self.link.url, device, tiled
         self.local = is_loopback(urlsplit(str(self.url)).hostname)
         self.simulated: bool | None = self.link.about.get("simulated")
         self.acts: dict[str, Callable[..., Values]] = {}
@@ -274,7 +275,7 @@ class McpScope(Scope):
         return named[0]
 
     def _find_data(self, timeout: float) -> TiledData | None:
-        address = (self.link.about.get("urls") or {}).get("tiled")
+        address = self.tiled or (self.link.about.get("urls") or {}).get("tiled")
         if not address and "DATA_get_config" in self.offered:
             address = self.call("DATA_get_config").get("uri")
         return TiledData(address, timeout) if address else None

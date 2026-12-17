@@ -949,8 +949,9 @@ def test_a_camera_image_is_taken_at_the_size_and_exposure_read_back(reach):
 def test_the_particle_twin_allows_only_scans_and_field_changes():
     from workflow_server.microscopes.particle_mcp import ScanTrial, TwinScan
 
-    scope = TwinScan(asyncroscopy(devices=("DigitalTwinParticles",)))
+    scope = TwinScan(asyncroscopy(devices=("DigitalTwinParticles",)), tiled="http://127.0.0.1:1/tiled")
     try:
+        assert scope.tiled == "http://127.0.0.1:1/tiled"
         with pytest.raises(ScopeError, match="Only STEM scan and field of view"):
             scope.act("optics.focus", defocus_m=1e-6)
         trial = ScanTrial("find_particles", (1,), positions=[])
