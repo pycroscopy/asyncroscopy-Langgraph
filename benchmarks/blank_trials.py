@@ -52,7 +52,7 @@ def passed(outcome: Any) -> bool:
 
 async def trial(task: str, options: argparse.Namespace, number: int, folder: Path) -> dict[str, Any]:
     name = "agent_" + task
-    library = Library(folder / f"{task}_{number}.db", seed=False)
+    library = Library(folder / f"{task}_{number}.db", seed=options.library)
     drafts = Drafts(library)
     servers = {"twin": {"autoscript": f"127.0.0.1:{options.port}"}}
     settings = from_raw({"microscope": "twin", "servers": servers, "agent": MODELS[options.model]})
@@ -114,6 +114,9 @@ async def main() -> None:
     parser.add_argument("--port", type=int, default=7824, help="a fresh twin that no other client drives")
     parser.add_argument("--rounds", type=int, default=2, help="drafts per trial, the first one included")
     parser.add_argument("--model", default="gpt-4.1-mini", choices=list(MODELS))
+    parser.add_argument(
+        "--library", action="store_true", help="start from the shipped library, not an empty one"
+    )
     parser.add_argument("--challenges", default=os.environ.get("MLM3_CHALLENGES", ""))
     options = parser.parse_args()
     if not options.challenges:
