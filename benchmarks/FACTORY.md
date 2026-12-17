@@ -23,7 +23,7 @@ The delivered files use no LLM, no network and no `twin.*` call.
 
 ## Results
 
-The five shipped skills on a fresh twin, seeds 100 to 104: **25 of 25 passed**, score 0.940 at commit c0f526d and 0.952 at 020e4f3. find_particles is Aidan Swanger's (pycroscopy/asyncroscopy-Langgraph#7), with F1 0.79 to 0.95.
+The five shipped skills on a fresh twin, seeds 100 to 104: **25 of 25 passed**, score 0.940 at commit c0f526d, 0.952 at 020e4f3 and 0.956 at d1b6c91. find_particles is Aidan Swanger's (pycroscopy/asyncroscopy-Langgraph#7), with F1 0.79 to 0.95.
 
 People wrote those five workflows, and the factory checked them. A model wrote none of them from an empty library. We tested that with gpt-4.1-mini, 10 trials per task, with no workflows, no hints and no help:
 
