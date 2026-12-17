@@ -13,6 +13,7 @@ from fastmcp.tools import Tool, ToolResult
 from workflow_server.core.roles import MissingRole, ScopeError
 from workflow_server.core.scope import connect
 from workflow_server.graph.graph import Workflow
+from workflow_server.graph.tools import cards
 from workflow_server.microscopes.call_mcp_server import Link
 from workflow_server.microscopes.edmore_scope import EdmoreScope, open_scope
 from workflow_server.microscopes.mcp_scope import McpScope
@@ -1100,7 +1101,7 @@ def test_the_particle_twin_allows_only_scans_and_field_changes():
         scope.close()
 
 
-def test_tem_optics_go_to_tem_and_scans_to_stem_and_the_run_ends_where_it_began(reach):
+def test_no_role_changes_the_optical_mode_and_workflows_get_the_mode_tool(reach):
     server = asyncroscopy(space=False)
     optics = {"optical_mode": "Stem"}
     switches = []
@@ -1116,16 +1117,8 @@ def test_tem_optics_go_to_tem_and_scans_to_stem_and_the_run_ends_where_it_began(
 
     scope = reach(server)
     scope.act("optics.focus", defocus_m=1e-7)
-    assert optics["optical_mode"] == "Tem"
     scope.act("optics.fov", fov_m=2e-7)
-    assert optics["optical_mode"] == "Stem"
-    scope.act("optics.focus", defocus_m=0.0)
+    scope.read("optics.focus")
     scope.finish()
-    assert (switches, optics["optical_mode"]) == (["TEM", "STEM", "TEM", "STEM"], "Stem")
-
-
-def test_without_a_mode_tool_nothing_is_switched(reach):
-    scope = reach(asyncroscopy(space=False))
-    scope.act("optics.focus", defocus_m=1e-7)
-    assert scope.mode() == ""
-
+    assert (switches, optics["optical_mode"]) == ([], "Stem")
+    assert "twin.Twin_set_optical_mode" in cards("twin", scope.offered)
