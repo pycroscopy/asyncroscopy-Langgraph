@@ -1023,3 +1023,9 @@ def test_a_proven_workflow_keeps_the_skill_chosen_for_its_agent_node():
     assert {"checked", "coordinator", "check_defocus"} <= set(admitted)
     assert library.latest("coordinator")["spec"] == drafts.latest("coordinator")["spec"]
     assert library.workflow("checked").check().hash() == drafts.workflow("checked").hash()
+
+
+def test_an_author_hears_which_inputs_a_caller_must_give(library, sweep):
+    spec = {**sweep, "inputs": {**(sweep.get("inputs") or {}), "stage_x_m": {"type": "number", "unit": "m"}}}
+    notes = authoring.manage(library, "check", spec["name"], spec)
+    assert notes["caller_must_give"].startswith("stage_x_m")

@@ -525,6 +525,14 @@ def draft_notes(library: Library, workflow: Entry, finder: Finder | None) -> Rep
             "If one must come back to its start, also after an error, "
             f'name it in restore, for example "restore": ["{left[0]}"]'
         )
+    needed = sorted(
+        name for name, rule in (workflow.spec.get("inputs") or {}).items() if "default" not in rule
+    )
+    if needed:
+        notes["caller_must_give"] = (
+            f"{', '.join(needed)}. A run without these is refused. Keep an input only if the request names it; "
+            "give anything else a default, or measure it with a node"
+        )
     if not isinstance(workflow, Agent):
         changed_by_nodes = {role for child in workflow.children().values() for role in child.leaves()}
         undone = sorted(changed_by_nodes & set(workflow.spec.get("restore") or []))
