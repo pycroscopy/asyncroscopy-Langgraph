@@ -191,7 +191,7 @@ def grid(x_m: float, y_m: float, width_m: float, height_m: float, fov_m: float, 
     "Contrast and brightness of an image. Thin specimens show the least contrast in focus.",
     {
         "image": image(counts=True),
-        "border": number("", "part of each side to ignore", default=0.125, min=0, max=0.45),
+        "border": number("", "part of the image width to ignore at each side, from 0 to 0.45, not pixels: 0.1 is 10 percent", default=0.125, min=0, max=0.45),
     },
     {
         "contrast": number("", "standard deviation divided by mean"),
@@ -452,7 +452,7 @@ def camera_in_scan(
     "Tell whether the beam lights the whole image evenly.",
     {
         "image": image(counts=True),
-        "border": number("", "part of each side to ignore", default=0.0, min=0, max=0.45),
+        "border": number("", "part of the image width to ignore at each side, from 0 to 0.45, not pixels: 0.1 is 10 percent", default=0.0, min=0, max=0.45),
     },
     {
         "lit": {

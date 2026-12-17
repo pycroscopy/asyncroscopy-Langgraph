@@ -283,7 +283,7 @@ def check_value(name: str, value: Any, rule: Rule) -> Any:
             f"{name} must hold the raw counts of the detector, but this is a picture that a tool drew for the eye, so its grey levels measure nothing. Take the image with acquire.image or acquire.scan"
         )
     if rule.get("choices") and value not in rule["choices"]:
-        raise ValueError(f"{name} must be one of {', '.join(map(str, rule['choices']))}")
+        raise ValueError(f"{name}={value!r} must be one of {', '.join(map(str, rule['choices']))}")
     return value
 
 

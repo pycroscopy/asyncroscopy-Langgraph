@@ -3,6 +3,7 @@ import copy
 import numpy as np
 import pytest
 
+from workflow_server.roles import check_value
 from workflow_server.expressions import evaluate
 from workflow_server.graph import Workflow, run
 from workflow_server.library import Drafts, Library
@@ -296,3 +297,8 @@ def test_a_branch_that_the_inputs_rule_out_needs_none_of_its_roles():
     assert reachable(spec, {}) == {"a", "b", "c"}  # not given: both ways stay open
     assert restored(spec, {"frame": "scan"}) == ["optics.fov"]  # no node names fov, so it stays
     assert restored(spec, {"frame": "camera"}) == ["optics.focus", "optics.fov"]
+
+
+def test_a_wrong_choice_shows_the_value_that_was_sent():
+    with pytest.raises(ValueError, match=r"kind='min' must be one of"):
+        check_value("kind", "min", {"type": "string", "choices": ["lowest", "highest"]})
