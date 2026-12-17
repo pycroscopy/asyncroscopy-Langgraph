@@ -26,7 +26,10 @@ def examples():
 
 
 def test_the_manual_examples_load_and_run(library, scope):
-    small, loop, judge, change = examples()
+    found = {spec.get("name", "change"): spec for spec in examples()}
+    small, loop, judge, change = (
+        found[name] for name in ("measure_contrast", "sweep_focus", "focus_judge", "change")
+    )
     assert authoring.manage(library, "create", judge["name"], judge)["ok"]
     for spec in (small, loop):
         made = authoring.manage(library, "create", spec["name"], spec)
@@ -40,8 +43,12 @@ def test_the_manual_examples_load_and_run(library, scope):
 
 
 def test_the_manual_fits_a_small_context():
-    assert len(authoring.manual.read_text(encoding="utf-8")) < 10000
+    assert len(authoring.manual.read_text(encoding="utf-8")) < 11000
+    core = authoring.view(None, "write_a_workflow")["guide"]
+    assert len(core) < 6500 and "## Complete example" in core and "## Agents" not in core
+    assert "part loop" in core and authoring.view(None, "write_a_workflow", "guide")["guide"] == core
     assert authoring.view(None, "write_a_workflow", "loop")["guide"].startswith("This workflow tries")
+    assert authoring.view(None, "write_a_workflow", "agents")["guide"].startswith("An agent is")
     assert not authoring.view(None, "write_a_workflow", "nothing")["ok"]
 
 

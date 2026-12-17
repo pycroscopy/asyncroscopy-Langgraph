@@ -26,6 +26,7 @@ if TYPE_CHECKING:
 
 manual_name = "write_a_workflow"
 manual = Path(__file__).parent / "guides" / f"{manual_name}.md"
+manual_marker = "<!-- The parts below are read one at a time. -->"
 # The places that find_nodes keeps for each kind, so that one kind cannot fill the whole answer.
 shares = (((FoundKind.WORKFLOW, FoundKind.AGENT), 3), ((FoundKind.ROLE,), 2), ((FoundKind.STEP,), 2))
 parts = ("guide", "spec", "mermaid", "lessons", "runs", "versions", "timeline")
@@ -306,9 +307,10 @@ def sections(text: str) -> dict[str, str]:
 
 
 def view_manual(part: str) -> Reply:
+    """The core of the manual, or one part of it. The parts after the marker come only when asked for, to save context."""
     text = manual.read_text(encoding="utf-8")
     if part.lower() in ("", "guide", "spec"):
-        return {"ok": True, "name": manual_name, "guide": text}
+        return {"ok": True, "name": manual_name, "guide": text.split(manual_marker)[0].strip()}
     for title, body in sections(text).items():
         if part.lower() in title.lower():
             return {"ok": True, "name": manual_name, "part": title, "guide": body}

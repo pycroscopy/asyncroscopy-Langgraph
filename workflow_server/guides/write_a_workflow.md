@@ -80,6 +80,24 @@ This workflow takes one image and measures its contrast. Send it as spec, exactl
 }
 ```
 
+## Change a workflow
+
+With action patch, spec holds only what changes. Nodes, inputs and outputs are matched by name. A node you send replaces the whole old node, so send it complete. null removes one. Edges are replaced as a whole list, so send all of them.
+
+```json
+{"nodes": {"shot": {"act": "acquire.image", "with": {"size": 1024, "exposure_s": 0.5}}}}
+```
+
+## The guide
+
+Send guide as short Markdown: when to use the workflow, what each input means in practice, how to judge the result, and what can go wrong.
+
+## More parts
+
+Read a part when the task needs it: view_workflow with name write_a_workflow and part loop (a whole loop that tries focus values), prove (make a run fail when its result is wrong), images (compare images, image_shift, particles, waits) or agents (write an agent and use it in a node).
+
+<!-- The parts below are read one at a time. -->
+
 ## Loop example
 
 This workflow tries several focus values, finds the one with the lowest contrast and sets it. The edge after score goes back to focus until every value was tried.
@@ -146,15 +164,3 @@ An agent is a language model that does one narrow task with its own skill and on
 ```
 
 Use it as {"agent": "focus_judge", "with": {"image": "{shot.image}"}}, then {"from": "judge", "when": "judge.good_enough", "to": "end", "otherwise": "focus", "max_visits": 5}. skill is the know-how, in Markdown. tools may hold roles, connected tools, workflows and agents. model can name another model, such as a fine-tuned one.
-
-## Change a workflow
-
-With action patch, spec holds only what changes. Nodes, inputs and outputs are matched by name. A node you send replaces the whole old node, so send it complete. null removes one. Edges are replaced as a whole list, so send all of them.
-
-```json
-{"nodes": {"shot": {"act": "acquire.image", "with": {"size": 1024, "exposure_s": 0.5}}}}
-```
-
-## The guide
-
-Send guide as short Markdown: when to use the workflow, what each input means in practice, how to judge the result, and what can go wrong.
