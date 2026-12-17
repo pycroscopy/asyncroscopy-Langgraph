@@ -50,35 +50,40 @@ Rules = dict[str, Rule]
 
 
 class ScopeError(RuntimeError):
-    pass
+    """A microscope call or a run failed."""
 
 
 class Stopped(ScopeError):
-    pass
+    """Someone stopped the run."""
 
 
 class MissingRole(ScopeError):
-    pass
+    """The microscope has nothing for a role or a tool."""
 
 
 class Picture(np.ndarray):
-    pass
+    """An image drawn for the eye, whose grey levels are not raw detector counts."""
 
 
 def number(unit: str = "", doc: str = "", **more: Any) -> Rule:
+    """The rule for a number."""
     return {"type": ValueType.NUMBER, "unit": unit, "doc": doc, **more}
 
 
 def whole(unit: str = "", doc: str = "", **more: Any) -> Rule:
+    """The rule for a whole number."""
     return {"type": ValueType.INTEGER, "unit": unit, "doc": doc, **more}
 
 
 def text(doc: str = "", **more: Any) -> Rule:
+    """The rule for a text."""
     return {"type": ValueType.STRING, "unit": "", "doc": doc, **more}
 
 
 @dataclass(frozen=True)
 class Role:
+    """One thing a microscope can do: the settings it takes and the values it gives."""
+
     name: str
     doc: str
     sets: dict[str, Rule] = field(default_factory=dict)
@@ -87,6 +92,7 @@ class Role:
     can_read: bool = True
 
     def outputs(self, reading: bool) -> dict[str, Rule]:
+        """What a read gives when reading is true, else what an act gives."""
         if reading:
             return self.sets if self.can_act else self.gives
         return self.gives
@@ -252,7 +258,18 @@ types: dict[ValueType, tuple[type, ...]] = {
 }
 
 
+def check_range(name: str, value: float, rule: Rule) -> None:
+    """Refuse a number that is not finite or lies outside the min and max of its rule."""
+    if value != value or value in (float("inf"), float("-inf")):
+        raise ValueError(f"{name} must be a finite number")
+    if rule.get("min") is not None and value < rule["min"]:
+        raise ValueError(f"{name}={value:g} is below its minimum {rule['min']:g}")
+    if rule.get("max") is not None and value > rule["max"]:
+        raise ValueError(f"{name}={value:g} is above its maximum {rule['max']:g}")
+
+
 def check_value(name: str, value: Any, rule: Rule) -> Any:
+    """value after it is checked against rule. A whole float becomes an int, and a numpy scalar a Python value."""
     kind = rule.get("type", "any")
     if value is None:
         if "default" in rule and rule["default"] is None:
@@ -268,12 +285,7 @@ def check_value(name: str, value: Any, rule: Rule) -> Any:
     ):
         raise ValueError(f"{name} must be {kind}, not {type(value).__name__}")
     if kind in ("number", "integer"):
-        if value != value or value in (float("inf"), float("-inf")):
-            raise ValueError(f"{name} must be a finite number")
-        if rule.get("min") is not None and value < rule["min"]:
-            raise ValueError(f"{name}={value:g} is below its minimum {rule['min']:g}")
-        if rule.get("max") is not None and value > rule["max"]:
-            raise ValueError(f"{name}={value:g} is above its maximum {rule['max']:g}")
+        check_range(name, value, rule)
     if kind == "list" and any(isinstance(one, float) and not math.isfinite(one) for one in value):
         raise ValueError(f"{name} holds a value that is not a finite number")
     if kind == "list" and len(value) < rule.get("min_items", 0):
@@ -290,6 +302,7 @@ def check_value(name: str, value: Any, rule: Rule) -> Any:
 
 
 def check_args(where: str, args: dict[str, Any], rules: dict[str, Rule]) -> dict[str, Any]:
+    """args checked against rules, with defaults filled in. where names the caller in each error."""
     unknown = sorted(set(args) - set(rules))
     if unknown:
         raise ValueError(

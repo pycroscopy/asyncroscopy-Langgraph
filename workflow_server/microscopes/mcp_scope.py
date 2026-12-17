@@ -101,6 +101,7 @@ class McpScope(Scope):
         scan_size: int | None = None,
         tiled: str | None = None,
     ) -> None:
+        """Connect to the server, or use link when it is already open, and find the roles it can do."""
         super().__init__()
         self.owned = not isinstance(link, Link)
         self.link = Link(link, timeout=timeout) if self.owned else link
@@ -127,17 +128,21 @@ class McpScope(Scope):
         }
 
     def close(self) -> None:
+        """Close the link when this scope opened it."""
         if self.owned:
             self.link.close()
 
     def available(self) -> set[str]:
+        """The roles this microscope can do."""
         return set(self.acts)
 
     @property
     def unreadable(self) -> set[str]:
+        """The roles that can be set but not read back."""
         return {role for role in self.acts if roles[role].can_read} - set(self.reads)
 
     def info(self) -> Values:
+        """What a run record keeps about this microscope."""
         return {
             **super().info(),
             "url": str(self.url),
@@ -149,10 +154,12 @@ class McpScope(Scope):
         }
 
     def begin(self, run_id: str, what: str, tools: Any = ()) -> None:
+        """Take the server's turn for a run, when this scope opened the link."""
         if self.owned:
             self.link.take_turn(run_id, f"workflow {what}", self.stop_flag)
 
     def finish(self) -> None:
+        """End the run and give the turn back."""
         try:
             super().finish()
         finally:
@@ -160,15 +167,18 @@ class McpScope(Scope):
                 self.link.give_turn()
 
     def _do(self, role: str, args: Values) -> Values:
+        """Do one role."""
         return self.acts[role](**args)
 
     def _get(self, role: str) -> Values:
+        """Read one role. Raises ScopeError when the server cannot read it."""
         if role not in self.reads:
             raise ScopeError(f"this server can set {role} but has no tool that reads it")
         return self.reads[role]()
 
     @property
     def offered(self) -> dict[str, Any]:
+        """The tools of the server, by name."""
         return self.link.offered
 
     @property
@@ -187,6 +197,7 @@ class McpScope(Scope):
         return self._call_in_order(self.commands[command], *values, acts=acts, seconds=seconds)
 
     def _call_in_order(self, tool: str, *values: Any, acts: bool = False, seconds: float = 0.0) -> Any:
+        """Call a tool with values in the order of its inputs."""
         names = self.offered[tool].input_schema.get("properties") or {}
         return self.call(tool, dict(zip(names, values)), acts, seconds)
 
@@ -275,6 +286,7 @@ class McpScope(Scope):
         return named[0]
 
     def _find_data(self, timeout: float) -> TiledData | None:
+        """The Tiled store where the server saves data: the address given, else the server's own, else None."""
         address = self.tiled or (self.link.about.get("urls") or {}).get("tiled")
         if not address and "DATA_get_config" in self.offered:
             address = self.call("DATA_get_config").get("uri")
@@ -288,6 +300,7 @@ class McpScope(Scope):
         self._map_acquisitions()
 
     def _map_settings(self) -> None:
+        """Offer each setting role that the server can set, and read it when it can."""
         for role, setting in SETTINGS.items():
             if role not in roles:
                 continue
@@ -299,6 +312,7 @@ class McpScope(Scope):
                 self.reads[role] = partial(self._read_setting, role)
 
     def _map_beam(self) -> None:
+        """Offer beam.place and beam.blank, and read them when get_parameters reports them."""
         reported = self._parameters()
         if self._offer("beam.place", ["place_beam"], self._place_beam) and "beam_position" in reported:
             self.reads["beam.place"] = lambda: dict(
@@ -398,14 +412,17 @@ class McpScope(Scope):
         return next((argument.get("units") for argument in action.get("args") or []), None)
 
     def _unit_in_words(self, tool: str) -> str:
+        """The unit that a tool's description names, for a tool that publishes none."""
         words = self.offered[tool].description or ""
         return "rad" if "radians" in words and "unitless" not in words else "an unknown unit"
 
     def _set_role(self, role: str, **values: float) -> Values:
+        """Set a setting role from its values by name."""
         self._write_setting(role, [values[name] for name in SETTINGS[role].values])
         return {}
 
     def _write_setting(self, name: str, values: list[float]) -> None:
+        """Write a setting, with its values turned from SI into the server's units."""
         command = SETTINGS[name].set_tool
         scaled = [
             value if scale == 1 else value / scale
@@ -414,6 +431,7 @@ class McpScope(Scope):
         self.command(command, scaled if len(SETTINGS[name].values) > 1 else scaled[0], acts=True)
 
     def _read_setting(self, name: str) -> Values:
+        """Read a setting in SI units. A value the server leaves out is None."""
         setting = SETTINGS[name]
         if setting.get_tool == "get_parameters":
             return {value: self._reported(value) for value in setting.values}
@@ -455,6 +473,7 @@ class McpScope(Scope):
         return reported.get("imsize", scan.get("imsize") if isinstance(scan, dict) else None)
 
     def _reported(self, name: str) -> float:
+        """One number from get_parameters. Raises ScopeError when it is missing."""
         value = self._parameters().get(name)
         if value is None:
             raise ScopeError(f"get_parameters does not report {name} in the microscope's present mode")
@@ -479,14 +498,17 @@ class McpScope(Scope):
         return {}
 
     def _place_beam(self, x: float, y: float) -> Values:
+        """Put the beam at x, y."""
         self.command("place_beam", [x, y], acts=True)
         return {}
 
     def _blank_beam(self, blanked: bool) -> Values:
+        """Blank or unblank the beam."""
         self.command("blank_beam" if blanked else "unblank_beam", acts=True)
         return {}
 
     def _scan(self, size: int, dwell_s: float, fov_m: float | None, detector: str | None) -> Values:
+        """Acquire one scanned image at the size, dwell time and field asked for."""
         size = self._set_scan_size(size)
         self._set_and_check("dwell_time", dwell_s)
         if "set_scan_region" in self.commands:
@@ -559,6 +581,7 @@ class McpScope(Scope):
         return {"image": image, "pixel_m": self._fact(key, facts, "pixel_size_m"), "key": key}
 
     def _spectrum(self, exposure_s: float, detector: str | None) -> Values:
+        """Acquire one EDS spectrum."""
         detector = (detector or "eds").lower()
         if detector != "eds":
             raise ScopeError(f"the server cannot set the exposure of the detector {detector}; use eds")
@@ -574,6 +597,7 @@ class McpScope(Scope):
 
     @staticmethod
     def _fact(key: str, facts: dict[str, Any], *names: str) -> float:
+        """The first of names in the saved data's metadata, as a number."""
         for name in names:
             try:
                 return float(facts[name])

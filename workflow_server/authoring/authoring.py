@@ -48,6 +48,8 @@ after_skill = (
 
 
 class Action(TextEnum):
+    """What draft_workflow can do."""
+
     CREATE = "create"
     PATCH = "patch"
     DELETE = "delete"
@@ -55,6 +57,7 @@ class Action(TextEnum):
 
 
 def fail(problems: str | Iterable[str], next: str) -> Reply:
+    """A refusal: the problems, and what to do next."""
     return {
         "ok": False,
         "problems": [problems] if isinstance(problems, str) else list(problems),
@@ -210,6 +213,7 @@ def view(library: Library, name: str, part: str = "", skills: "Skills | None" = 
 
 
 def view_part(library: Library, row: Row, part: str, skills: "Skills | None" = None) -> Reply | None:
+    """One part of a workflow or agent, or None when it has no such part."""
     name, spec = row["name"], row["spec"]
     if part in (spec.get("nodes") or {}):
         return {"part": part, "node": spec["nodes"][part]}
@@ -244,6 +248,7 @@ def view_part(library: Library, row: Row, part: str, skills: "Skills | None" = N
 
 
 def summary(library: Library, row: Row) -> Reply:
+    """What view_workflow shows of a workflow or agent when no part is asked for."""
     name, spec, guide = row["name"], row["spec"], row["guide"]
     try:
         record, workflow_hash = tests(library, name), entry(spec, library).hash()
@@ -333,32 +338,61 @@ def manage(
     )
     if refused:
         return refused
+    workflow, bad = build_draft(library, name, spec, exists)
+    if bad:
+        return fail(bad, how_to_fix(action, bool(exists)))
+    notes = draft_notes(library, workflow, None if exists else finder)
+    if action == Action.CHECK:
+        return checked(workflow, notes, bool(exists))
+    if exists and workflow.spec == exists["spec"] and guide in (None, exists["guide"]):
+        return fail(
+            "the patch changes nothing",
+            "send the nodes, edges, inputs, outputs or guide that must be different",
+        )
+    return save_draft(library, name, workflow, spec, guide, reason, author, exists, notes, skills)
+
+
+def build_draft(
+    library: Library, name: str, spec: Spec, exists: Row | None
+) -> tuple[Entry | None, list[str]]:
+    """The draft as a workflow or agent, and its problems. A patch is merged into the latest version first."""
     try:
         workflow = entry(library.merged(name, spec) if exists else {"name": name, **spec}, library)
         bad = workflow.problems() or (
             library.breaks(workflow) if exists and not library.is_shipped(name) else []
         )
     except (KeyError, TypeError, ValueError) as problem:
-        bad = [say(problem)]
-    if bad:
-        return fail(bad, how_to_fix(action, bool(exists)))
-    notes = draft_notes(library, workflow, None if exists else finder)
-    if action == Action.CHECK:
-        save = Action.PATCH if exists else Action.CREATE
-        more = f"it is valid but not saved. Call draft_workflow with action {save} to save it"
-        return {
-            "ok": True,
-            "name": workflow.name,
-            "hash": workflow.hash(),
-            "saved": False,
-            **notes,
-            "next": more,
-        }
-    if exists and workflow.spec == exists["spec"] and guide in (None, exists["guide"]):
-        return fail(
-            "the patch changes nothing",
-            "send the nodes, edges, inputs, outputs or guide that must be different",
-        )
+        return None, [say(problem)]
+    return workflow, bad
+
+
+def checked(workflow: Entry, notes: Reply, exists: bool) -> Reply:
+    """Answer draft_workflow check for a valid draft, which is not saved."""
+    save = Action.PATCH if exists else Action.CREATE
+    more = f"it is valid but not saved. Call draft_workflow with action {save} to save it"
+    return {
+        "ok": True,
+        "name": workflow.name,
+        "hash": workflow.hash(),
+        "saved": False,
+        **notes,
+        "next": more,
+    }
+
+
+def save_draft(
+    library: Library,
+    name: str,
+    workflow: Entry,
+    spec: Spec,
+    guide: str | None,
+    reason: str,
+    author: Author,
+    exists: Row | None,
+    notes: Reply,
+    skills: "Skills | None",
+) -> Reply:
+    """Save a valid draft as a new workflow or a new version. An agent is also written as a .md skill when it can be."""
     as_skill = (
         bool(skills) and isinstance(workflow, Agent) and (not exists or exists["author"] == Author.SKILL)
     )
@@ -474,6 +508,7 @@ def refuse_skill(
 
 
 def how_to_fix(action: str, exists: bool) -> str:
+    """What to do after a draft with problems."""
     send = (
         "Send only what changes, but every changed node complete and all edges"
         if exists
@@ -521,6 +556,7 @@ def draft_notes(library: Library, workflow: Entry, finder: Finder | None) -> Rep
 
 
 def remove(library: Library, name: str) -> Reply:
+    """Answer draft_workflow delete. Shipped workflows and .md skills are refused."""
     row = library.latest(name)
     if row and library.is_shipped(name):
         return fail(f"{name} is a shipped workflow, so an agent cannot delete it", "nothing was deleted")

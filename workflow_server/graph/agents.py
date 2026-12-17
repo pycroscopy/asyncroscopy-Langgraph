@@ -48,6 +48,7 @@ class NotJson(ValueError):
 
 
 def arguments(call: Call) -> dict[str, Any]:
+    """The arguments of a tool call, read from JSON text when the model sent text."""
     args = call["args"]
     try:
         return json.loads(args or "{}") if isinstance(args, str) else args or {}
@@ -73,6 +74,7 @@ def picture(image: np.ndarray) -> str:
 
 
 def schema(rule: Rule) -> dict[str, Any]:
+    """A rule as a JSON schema for the model."""
     kind = rule.get("type")
     made = (
         {"type": {ValueType.LIST: "array"}.get(kind, kind)}
@@ -89,6 +91,7 @@ def schema(rule: Rule) -> dict[str, Any]:
 
 
 def function(name: str, doc: str, takes: Rules) -> dict[str, Any]:
+    """A tool as the model sees it: its name, what it does and its parameters."""
     needed = [key for key, rule in takes.items() if "default" not in rule]
     return {
         "type": "function",
@@ -106,6 +109,8 @@ def function(name: str, doc: str, takes: Rules) -> dict[str, Any]:
 
 @dataclass(frozen=True)
 class Turn:
+    """One reply of the model: its text, its tool calls and the tokens the server counted."""
+
     text: str
     calls: list[Call]
     tokens_read: int
@@ -113,32 +118,45 @@ class Turn:
 
 
 def openai_messages(messages: list[Message]) -> list[Message]:
-    """Our messages in the OpenAI chat format: images become image parts, tool calls carry JSON text arguments."""
+    """Our messages in the OpenAI chat format. Images become image parts, and tool calls carry JSON text arguments."""
     sent = []
-    for m in messages:
-        one: Message = {"role": m["role"], "content": m["content"]}
-        if m.get("images"):
+    for message in messages:
+        one: Message = {"role": message["role"], "content": message["content"]}
+        if message.get("images"):
             one["content"] = [
-                {"type": "text", "text": m["content"]},
+                {"type": "text", "text": message["content"]},
                 *(
                     {"type": "image_url", "image_url": {"url": f"data:image/png;base64,{image}"}}
-                    for image in m["images"]
+                    for image in message["images"]
                 ),
             ]
-        if m.get("calls"):
+        if message.get("calls"):
+            one["tool_calls"] = [openai_call(call) for call in message["calls"]]
+        if message.get("tool"):
+            one["tool_call_id"] = message["id"]
+        sent.append(one)
+    return sent
+
+
+def openai_call(call: Call) -> dict[str, Any]:
+    """One tool call in the OpenAI chat format, with its arguments as JSON text."""
+    args = call["args"] if isinstance(call["args"], str) else json.dumps(call["args"])
+    return {"id": call["id"], "type": "function", "function": {"name": call["name"], "arguments": args}}
+
+
+def ollama_messages(messages: list[Message]) -> list[Message]:
+    """Our messages in the Ollama chat format. Images stay as a list, and a tool reply names its tool."""
+    sent = []
+    for message in messages:
+        one = {"role": message["role"], "content": message["content"]}
+        if message.get("images"):
+            one["images"] = message["images"]
+        if message.get("calls"):
             one["tool_calls"] = [
-                {
-                    "id": c["id"],
-                    "type": "function",
-                    "function": {
-                        "name": c["name"],
-                        "arguments": c["args"] if isinstance(c["args"], str) else json.dumps(c["args"]),
-                    },
-                }
-                for c in m["calls"]
+                {"function": {"name": call["name"], "arguments": call["args"]}} for call in message["calls"]
             ]
-        if m.get("tool"):
-            one["tool_call_id"] = m["id"]
+        if message.get("tool"):
+            one["tool_name"] = message["tool"]
         sent.append(one)
     return sent
 
@@ -156,11 +174,13 @@ class Model:
         self.worker = ThreadPoolExecutor(1, "model")
 
     def name(self, agent: "Agent") -> str:
+        """The model that agent uses: its own, or the one in the settings."""
         return agent.spec.get("model") or self.settings.model
 
     def ask(
         self, name: str, messages: list[Message], tools: list[dict[str, Any]], job: "Job"
     ) -> tuple[str, list[Call]]:
+        """One turn of the model. It waits in a worker thread, so a stop of the run ends the wait."""
         limit = min(self.settings.timeout_s, job.left())
         future = self.worker.submit(copy_context().run, self.chat, name, messages, tools, limit)
         while True:
@@ -188,6 +208,7 @@ class Model:
             return turn.text, turn.calls
 
     def _post(self, path: str, body: dict[str, Any], limit: float) -> dict[str, Any]:
+        """Send body to the model server and give its JSON reply."""
         headers = {"Authorization": f"Bearer {self.secret}"} if self.secret else {}
         if self.anthropic:
             headers["anthropic-version"] = "2023-06-01"
@@ -199,23 +220,12 @@ class Model:
         return got.json()
 
     def _native(self, name: str, messages: list[Message], tools: list[dict[str, Any]], limit: float) -> Turn:
-        sent = []
-        for m in messages:
-            one = {"role": m["role"], "content": m["content"]}
-            if m.get("images"):
-                one["images"] = m["images"]
-            if m.get("calls"):
-                one["tool_calls"] = [
-                    {"function": {"name": c["name"], "arguments": c["args"]}} for c in m["calls"]
-                ]
-            if m.get("tool"):
-                one["tool_name"] = m["tool"]
-            sent.append(one)
+        """One turn through the Ollama /api/chat endpoint."""
         got = self._post(
             "/api/chat",
             {
                 "model": name,
-                "messages": sent,
+                "messages": ollama_messages(messages),
                 "tools": tools,
                 "stream": False,
                 "think": False,
@@ -226,14 +236,15 @@ class Model:
         )
         said = got["message"]
         calls = [
-            {"id": f"call_{i}", "name": c["function"]["name"], "args": c["function"]["arguments"]}
-            for i, c in enumerate(said.get("tool_calls") or [])
+            {"id": f"call_{i}", "name": call["function"]["name"], "args": call["function"]["arguments"]}
+            for i, call in enumerate(said.get("tool_calls") or [])
         ]
         return Turn(
             said.get("content") or "", calls, got.get("prompt_eval_count") or 0, got.get("eval_count") or 0
         )
 
     def _open(self, name: str, messages: list[Message], tools: list[dict[str, Any]], limit: float) -> Turn:
+        """One turn through an OpenAI-compatible /chat/completions endpoint."""
         sent = openai_messages(messages)
         options = {"max_tokens": 8192} if self.anthropic else {"temperature": 0, "seed": 1}
         got = self._post(
@@ -243,8 +254,8 @@ class Model:
         )
         said, used = got["choices"][0]["message"], got.get("usage") or {}
         calls = [
-            {"id": c["id"], "name": c["function"]["name"], "args": c["function"]["arguments"]}
-            for c in said.get("tool_calls") or []
+            {"id": call["id"], "name": call["function"]["name"], "args": call["function"]["arguments"]}
+            for call in said.get("tool_calls") or []
         ]
         return Turn(
             said.get("content") or "",
@@ -272,6 +283,7 @@ def offers(job: "Job", agent: "Agent") -> dict[str, Offer]:
 
 
 def role_offers(job: "Job", name: str, safe: str) -> dict[str, Offer]:
+    """The tools of one role: a tool to set it, a tool to read it, or both."""
     role, offered = roles[name], {}
     if role.can_act:
         seen = f"set_{safe}" if role.can_read else safe
@@ -282,6 +294,7 @@ def role_offers(job: "Job", name: str, safe: str) -> dict[str, Offer]:
 
 
 def use_tool(job: "Job", name: str, args: Names) -> Names:
+    """Call a connected tool in the time the run has left."""
     return job.scope.use(name, args, job.left())
 
 
@@ -350,6 +363,7 @@ def agent_functions(agent: "Agent", offered: dict[str, Offer]) -> list[dict[str,
 
 
 def first_messages(agent: "Agent", inputs: Names) -> list[Message]:
+    """The system message with the rules and skill, and the user message with the task and inputs."""
     given = json.dumps(plain(inputs), ensure_ascii=False)
     return [
         {"role": "system", "content": f"{rules}\n\n# Skill: {agent.name}\n\n{agent.spec['skill']}"},
@@ -369,8 +383,9 @@ def take_turn(
     turn: int,
     messages: list[Message],
 ) -> Names | None:
-    """Do one turn's calls and add each reply to messages. Returns the answer when the model gave it.
-    A failed call is told to the model so it can try again; a stop or give_up ends the conversation."""
+    """Do the calls of one turn and add each reply to messages. Give the answer when the model gave it.
+
+    A failed call is told to the model, so it can try again. A stop or give_up ends the conversation."""
     pictures = []
     for call in calls:
         job.left()

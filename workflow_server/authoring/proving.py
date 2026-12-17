@@ -12,6 +12,8 @@ from ..library.library import Drafts, Library, Verdict, shipped_proofs, shipped_
 
 
 class Judge(Protocol):
+    """Anything that scores a workflow as a task's skill and returns a Verdict."""
+
     bench: str  # the name of the twin or microscope, kept with each proof
 
     def __call__(self, task: Task, library: Library, name: str) -> Verdict:
@@ -38,6 +40,8 @@ def miss(task: Task, run: dict) -> float | None:
 
 @dataclass
 class Outcome:
+    """What prove did: the verdict, and how the library changed."""
+
     verdict: Verdict
     admitted: list[str] = field(default_factory=list)  # names that got a new proven version
     demoted: list[str] = field(default_factory=list)  # names the library no longer serves

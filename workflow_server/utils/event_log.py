@@ -22,6 +22,8 @@ longest_value = 2000
 
 
 class Event(TextEnum):
+    """What a log line is about."""
+
     MODEL = "model"
     TOOL = "tool"
     NODE = "node"
@@ -35,11 +37,13 @@ usages: ContextVar[tuple[Facts, ...]] = ContextVar("usages", default=())
 
 
 def start(path: str | Path) -> None:
+    """Write the log into the folder path from now on."""
     global folder
     folder = Path(path).resolve()
 
 
 def stop() -> None:
+    """Stop writing the log."""
     global folder
     folder = None
 
@@ -57,6 +61,7 @@ def write(event: Event, **facts: Any) -> None:
 
 
 def shorten(value: Any) -> Any:
+    """value as plain data, cut when its JSON is longer than longest_value."""
     value = plain(value)
     text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, default=str)
     return value if len(text) <= longest_value else f"{text[:longest_value]} [cut, {len(text)} characters]"
@@ -116,6 +121,7 @@ def summary(found: Iterable[Facts]) -> Facts:
 
 
 def add(table: dict[str, Facts], name: str, line: Facts, *numbers: str) -> None:
+    """Add one line to the row of name in table: a call, an error, its seconds and its numbers."""
     row = table.setdefault(name, {"calls": 0, "errors": 0, "seconds": 0.0, **dict.fromkeys(numbers, 0)})
     row["calls"] += 1
     row["errors"] += bool(line.get("error"))

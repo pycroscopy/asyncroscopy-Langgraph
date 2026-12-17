@@ -19,11 +19,15 @@ Outputs = dict[str, Any]
 
 
 class Tone(TextEnum):
+    """Whether the particles look darker or brighter than the film."""
+
     DARK = "dark"
     BRIGHT = "bright"
 
 
 class Extreme(TextEnum):
+    """Which end of a range a step looks for."""
+
     LOWEST = "lowest"
     HIGHEST = "highest"
 
@@ -32,10 +36,12 @@ steps: dict[str, "Step"] = {}
 
 
 def image(doc: str = "raw pixels", **more: Any) -> Rule:
+    """The rule for an image input."""
     return {"type": "image", "unit": "counts", "doc": doc, **more}
 
 
 def items(doc: str = "", unit: str = "", **more: Any) -> Rule:
+    """The rule for a list input or output."""
     return {"type": "list", "unit": unit, "doc": doc, **more}
 
 
@@ -50,12 +56,14 @@ class Step:
     work: Callable[..., Outputs]
 
     def run(self, args: dict[str, Any]) -> Outputs:
+        """Check args against the input rules, then do the calculation."""
         return self.work(**check_args(self.name, args, self.inputs))
 
 
 def step(
     name: str, doc: str, inputs: Rules, outputs: Rules
 ) -> Callable[[Callable[..., Outputs]], Callable[..., Outputs]]:
+    """Add the decorated function to steps under name. Two steps may not have the same name."""
 
     def keep(work: Callable[..., Outputs]) -> Callable[..., Outputs]:
         if name in steps:
@@ -67,6 +75,7 @@ def step(
 
 
 def pixels(value: Any) -> np.ndarray:
+    """value as a 2D array of floats. Anything else is refused."""
     array = np.asarray(value, dtype=float)
     if array.ndim != 2:
         raise ValueError("this step needs one grey image")
@@ -253,11 +262,13 @@ def turning_point(x: list[float], y: list[float], kind: str) -> Outputs:
 
 
 def flat(a: np.ndarray, size: float) -> np.ndarray:
+    """a divided by its blur of width size, less 1, so a slow change of brightness goes away."""
     blurred = ndimage.gaussian_filter(a, size)
     return a / np.maximum(blurred, 1e-6 * max(float(np.abs(blurred).max()), 1e-12)) - 1
 
 
 def detail(a: np.ndarray) -> np.ndarray:
+    """How much fine detail there is near each pixel. It is the same for an image and its reversed contrast."""
     small = min(a.shape) / 512
     level = (
         ndimage.gaussian_filter(a, max(1.0, small))
@@ -440,6 +451,7 @@ def tilt_focus(
 
 
 def largest_bright_area(a: np.ndarray) -> np.ndarray:
+    """The largest bright patch of a, with its holes filled."""
     labels, count = ndimage.label(a > 0.35 * np.percentile(a, 99.5))
     if not count:
         raise ValueError("there is no disc in the image")
@@ -690,39 +702,48 @@ def brightest_region(image: np.ndarray, pixel_m: float, width_m: float) -> Outpu
 
 
 def squareness(points: np.ndarray) -> float:
+    """How much the points look like a square and not a disc: near 0 for a disc, larger for a square."""
     z = (points - points.mean(0)) @ np.array([1, 1j])
     return float(abs((z**4).mean()) / max((abs(z) ** 2).mean() ** 2, 1e-12))
 
 
+def split_spot(spot: Any, level: np.ndarray, cut: float) -> list[Any] | None:
+    """The particles in one spot that is not convex, or None when it holds only one.
+
+    Each particle is a dome of distance from the edge of the spot, found on a finer grid when the spot is small."""
+    mine = np.zeros(level.shape, bool)
+    mine[tuple(spot.coords.T)] = True
+    finer = 1 + 2 * (spot.area < 2000)
+    inside = (
+        ndimage.zoom(
+            np.where(ndimage.binary_dilation(mine), level, 0.0),
+            finer,
+            order=1,
+            grid_mode=True,
+            mode="nearest",
+        )
+        > cut
+    )
+    depth = ndimage.distance_transform_edt(np.pad(inside, 1))[1:-1, 1:-1]
+    rise = max(0.4 * finer, 0.35 * float(depth.max()))
+    domes = depth - morphology.reconstruction(np.maximum(depth - rise, 0), depth)
+    marks = measure.label(domes > 1e-6)
+    tall = ndimage.maximum(domes, marks, np.arange(marks.max() + 1)) > 0.99 * rise
+    marks = measure.label(tall[marks] & (marks > 0))
+    if marks.max() <= 1:
+        return None
+    parts = segmentation.watershed(-depth, marks, mask=inside)[finer // 2 :: finer, finer // 2 :: finer]
+    return measure.regionprops(np.where(mine, parts, 0))
+
+
 def split_touching(body: np.ndarray, level: np.ndarray, cut: float) -> Iterator[Any]:
+    """The spots of body, with each spot that holds touching particles split into them."""
     for spot in measure.regionprops(measure.label(body, connectivity=1)):
-        if spot.area >= 30 and spot.solidity < 0.95:
-            mine = np.zeros(body.shape, bool)
-            mine[tuple(spot.coords.T)] = True
-            finer = 1 + 2 * (spot.area < 2000)
-            shape = (
-                ndimage.zoom(
-                    np.where(ndimage.binary_dilation(mine), level, 0.0),
-                    finer,
-                    order=1,
-                    grid_mode=True,
-                    mode="nearest",
-                )
-                > cut
-            )
-            depth = ndimage.distance_transform_edt(np.pad(shape, 1))[1:-1, 1:-1]
-            rise = max(0.4 * finer, 0.35 * float(depth.max()))
-            domes = depth - morphology.reconstruction(np.maximum(depth - rise, 0), depth)
-            marks = measure.label(domes > 1e-6)
-            tall = ndimage.maximum(domes, marks, np.arange(marks.max() + 1)) > 0.99 * rise
-            marks = measure.label(tall[marks] & (marks > 0))
-            if marks.max() > 1:
-                parts = segmentation.watershed(-depth, marks, mask=shape)[
-                    finer // 2 :: finer, finer // 2 :: finer
-                ]
-                yield from measure.regionprops(np.where(mine, parts, 0))
-                continue
-        yield spot
+        parts = split_spot(spot, level, cut) if spot.area >= 30 and spot.solidity < 0.95 else None
+        if parts is None:
+            yield spot
+        else:
+            yield from parts
 
 
 def above_background(a: np.ndarray, smallest: float, largest: float) -> tuple[np.ndarray, float]:
@@ -1132,6 +1153,29 @@ x_ray_lines = {
 }
 
 
+def line_net(
+    a: np.ndarray, energy: np.ndarray, centre: float, window_ev: float, channel_ev: float
+) -> tuple[float, float, float] | None:
+    """The counts of one line above the background beside it, their noise, and the energy of the nearby peak.
+
+    None when the spectrum does not reach far enough on both sides of the line."""
+    inside = np.abs(energy - centre) <= window_ev / 2
+    beside = (np.abs(energy - centre) > window_ev * 0.75) & (np.abs(energy - centre) <= window_ev * 1.25)
+    if (
+        centre + 1.25 * window_ev > energy[-1]
+        or centre - 1.25 * window_ev < max(energy[0], 0)
+        or not inside.any()
+        or not beside.any()
+    ):
+        return None
+    ground = float(a[beside].mean()) * int(inside.sum())
+    gross = float(a[inside].sum())
+    net, noise = gross - ground, math.sqrt(max(gross + ground * inside.sum() / beside.sum(), 1.0))
+    near = np.abs(energy - centre) <= window_ev
+    smooth = ndimage.gaussian_filter1d(a[near], max(1.0, 30 / channel_ev))
+    return net, noise, float(energy[near][int(np.argmax(smooth))])
+
+
 @step(
     "line_counts",
     "Counts of the main x-ray lines in a spectrum above the background beside them. Lines closer than about 100 eV cannot be told apart.",
@@ -1158,25 +1202,11 @@ def line_counts(
     energy = offset_ev + (np.arange(a.size) + 0.5) * channel_ev
     lines, table = [], {}
     for name, centre in x_ray_lines.items():
-        inside = np.abs(energy - centre) <= window_ev / 2
-        beside = (np.abs(energy - centre) > window_ev * 0.75) & (np.abs(energy - centre) <= window_ev * 1.25)
-        if (
-            centre + 1.25 * window_ev > energy[-1]
-            or centre - 1.25 * window_ev < max(energy[0], 0)
-            or not inside.any()
-            or not beside.any()
-        ):
+        measured = line_net(a, energy, centre, window_ev, channel_ev)
+        if measured is None:
             continue
-        ground = float(a[beside].mean()) * int(inside.sum())
-        gross = float(a[inside].sum())
-        net, noise = gross - ground, math.sqrt(max(gross + ground * inside.sum() / beside.sum(), 1.0))
+        net, noise, top = measured
         table[name] = net
-        local = a[np.abs(energy - centre) <= window_ev]
-        top = float(
-            energy[np.abs(energy - centre) <= window_ev][
-                int(np.argmax(ndimage.gaussian_filter1d(local, max(1.0, 30 / channel_ev))))
-            ]
-        )
         if net > sigmas * noise and abs(top - centre) <= 0.3 * window_ev:
             lines.append({"line": name, "energy_ev": float(centre), "counts": net, "sigmas": net / noise})
     lines.sort(key=lambda line: -line["counts"])

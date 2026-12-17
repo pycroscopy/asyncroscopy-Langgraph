@@ -24,6 +24,7 @@ unsure = "; it may still have happened, so check the microscope before doing it 
 
 
 def content(got: CallToolResult) -> Any:
+    """The value of a tool's reply: its structured content, or its text read as JSON when it is JSON."""
     value = got.structured_content
     if isinstance(value, dict) and set(value) == {"result"}:
         value = value["result"]
@@ -55,6 +56,7 @@ def refused(name: str, value: Any) -> Any:
 
 
 def shown(url: str) -> str:
+    """url without its login, query and fragment, safe to show in a message."""
     try:
         parts = urlsplit(url)
         parts.port
@@ -68,6 +70,7 @@ def shown(url: str) -> str:
 
 
 def pictures(got: CallToolResult) -> list[np.ndarray]:
+    """The images in a tool's reply. An 8-bit image becomes a Picture."""
     found = []
     for block in got.content:
         if getattr(block, "type", "") == "image":
@@ -77,6 +80,7 @@ def pictures(got: CallToolResult) -> list[np.ndarray]:
 
 
 def refusal(name: str, got: CallToolResult) -> str:
+    """The message for a tool call that failed, or that waits for a person to approve it."""
     held = got.structured_content if isinstance(got.structured_content, dict) else {}
     if held.get("status") == "approval_required":
         return (
@@ -98,11 +102,15 @@ def unreachable(problem: BaseException) -> bool:
 
 
 class Headers(httpx2.Auth):
+    """The headers of every request: the token, and the run that holds the microscope's turn."""
+
     def __init__(self, token: str | None = None) -> None:
+        """Send token, when there is one, with every request."""
         self.token = token
         self.run: str | None = None
 
     def auth_flow(self, request: httpx2.Request) -> Generator[httpx2.Request, httpx2.Response, None]:
+        """Add the token and the run id to a request."""
         if self.token:
             request.headers["Authorization"] = f"Bearer {self.token}"
         if self.run:
@@ -111,12 +119,15 @@ class Headers(httpx2.Auth):
 
 
 class Link:
+    """One connection to an MCP server, which code that is not async can call."""
+
     lease_s = 60.0
     longest_wait_s = 600.0
 
     def __init__(
         self, url: str | ClientTransport | FastMCP, token: str | None = None, timeout: float = 60.0
     ) -> None:
+        """Connect, read the server's tools and its endpoint_info. Raises ScopeError when the server does not answer."""
         self.url, self.timeout = url, timeout
         self.headers, self.renewing = Headers(token), None
         if not isinstance(url, str):
@@ -142,6 +153,7 @@ class Link:
             raise
 
     async def _hold(self, ready: Future) -> None:
+        """Keep the session open until close. Try SSE after streamable HTTP fails, unless nothing listens."""
         first: Exception | None = None
         for client in self.clients:
             try:
@@ -161,6 +173,7 @@ class Link:
     def _wait(
         self, future: Future, what: str, limit: float, doubt: str = "", stop: Event | None = None
     ) -> Any:
+        """The result of future, after at most limit seconds. doubt is added to each error; stop ends the wait early."""
         end = time.monotonic() + limit
         while True:
             try:
@@ -180,6 +193,7 @@ class Link:
                 ) from problem
 
     def refresh(self) -> None:
+        """Read the server's tools again."""
         listing = asyncio.run_coroutine_threadsafe(self.client.list_tools(), self.loop)
         self.offered = {
             tool.name: tool for tool in self._wait(listing, "listing the server's tools", self.timeout)
@@ -197,6 +211,7 @@ class Link:
         return {tool.name: tool for tool in listing} == self.offered
 
     def close(self) -> None:
+        """Close the session and end the link's thread."""
         if self.thread.is_alive():
             self.loop.call_soon_threadsafe(self.leave.set)
             try:
@@ -215,6 +230,7 @@ class Link:
         limit: float | None = None,
         stop: Event | None = None,
     ) -> CallToolResult:
+        """Call a tool and return its whole reply. Raises ScopeError when the call fails."""
         if not self.thread.is_alive():
             raise ScopeError(f"the connection to {self.url} is closed")
         future = asyncio.run_coroutine_threadsafe(
@@ -228,9 +244,11 @@ class Link:
     def call(
         self, name: str, args: dict[str, Any] | None = None, acts: bool = False, seconds: float = 0.0
     ) -> Any:
+        """Call a tool and return its value. seconds is how much longer than usual it may take."""
         return refused(name, content(self.ask(name, args, acts, self.timeout + seconds)))
 
     def take_turn(self, run_id: str, what: str, stop: Event) -> None:
+        """Wait for the microscope's turn for this run, then keep renewing its lease."""
         if "take_turn" not in self.offered:
             return
         self.headers.run = run_id
@@ -248,6 +266,7 @@ class Link:
         self.renewing = asyncio.run_coroutine_threadsafe(self._renew(asked), self.loop)
 
     async def _renew(self, asked: dict[str, Any]) -> None:
+        """Renew the turn's lease until it is cancelled."""
         while True:
             await asyncio.sleep(self.lease_s / 4)
             try:
@@ -256,7 +275,7 @@ class Link:
                 continue
 
     def give_turn(self) -> None:
-
+        """Give the microscope's turn back, and stop renewing its lease."""
         if not self.headers.run:
             return
         if self.renewing:

@@ -34,6 +34,8 @@ KNOWN = SIZES + BOX
 
 @dataclass
 class Length:
+    """One number in a request, with the scale of its unit, where it stands, and the input it names."""
+
     value: float
     scale: float | None
     start: int
@@ -42,16 +44,20 @@ class Length:
 
     @property
     def metres(self) -> float | None:
+        """The length in metres. A bare 0 is 0 m, and another bare number is None."""
         return self.value * self.scale if self.scale is not None else (0.0 if self.value == 0 else None)
 
 
 def scale(unit: str) -> float:
+    """The metres in one of unit, which may be plural."""
     unit = unit.lower()
     return SCALE.get(unit) or SCALE[unit[:-1]]
 
 
 def lengths(text: str) -> list[Length]:
-    """Every length in the text, in order. A bare number takes the unit after it in "10-30 nm" or "2 by 2 um"; a bare 0 is 0 m; other bare numbers are not lengths."""
+    """Every length in the text, in order.
+
+    A bare number takes the unit after it in "10-30 nm" or "2 by 2 um". A bare 0 is 0 m. Other bare numbers are not lengths."""
     found = []
     for number in NUMBER.finditer(text):
         unit = UNIT.match(text, number.end())
@@ -63,9 +69,21 @@ def lengths(text: str) -> list[Length]:
                 unit.end() if unit else number.end(),
             )
         )
+    share_units(text, found)
+    label_by_words(text, found)
+    label_points(text, found)
+    return [one for one in found if one.metres is not None]
+
+
+def share_units(text: str, found: list[Length]) -> None:
+    """Give a bare number the unit of the next number, when a word such as "to" or "by" joins them."""
     for here, after in zip(found, found[1:]):
         if here.scale is None and after.scale is not None and JOIN.fullmatch(text[here.end : after.start]):
             here.scale = after.scale
+
+
+def label_by_words(text: str, found: list[Length]) -> None:
+    """Label a length x, y, width or height from the words next to it."""
     for before, here in zip([None, *found], found):
         lead, tail = text[: here.start], text[here.end :]
         axis = re.search(r"\b([xy])\s*[=:]?\s*$", lead, re.I)
@@ -77,6 +95,10 @@ def lengths(text: str) -> list[Length]:
             r"height\s*(?:of)?\s*$", lead, re.I
         ):
             here.label = "height"
+
+
+def label_points(text: str, found: list[Length]) -> None:
+    """Label two unlabelled lengths written as a point, such as (2 um, 3 um), as x and y."""
     for first, second in zip(found, found[1:]):
         if (
             not (first.label or second.label)
@@ -85,11 +107,12 @@ def lengths(text: str) -> list[Length]:
             and re.match(r"\s*\)", text[second.end :])
         ):
             first.label, second.label = "x", "y"
-    return [one for one in found if one.metres is not None]
 
 
 def fill(text: str, slots: list[str]) -> dict[str, float]:
-    """Lengths for the named inputs: labelled ones to their input, the rest to sizes first, then x and y. A square copies width to height."""
+    """Lengths for the named inputs.
+
+    A labelled length goes to its input. The rest go to sizes first, then to x and y. A square copies width to height."""
     return place(text, lengths(text), slots)[0]
 
 
@@ -115,10 +138,11 @@ def place(text: str, found: list[Length], slots: list[str]) -> tuple[dict[str, f
 
 
 def fit(text: str, inputs: dict[str, Any]) -> dict[str, float] | None:
-    """The inputs a workflow gets from the request, or None when its length inputs and the request's lengths do not match one to one.
+    """The inputs a workflow gets from the request, or None when its length inputs and the lengths do not match one to one.
 
-    Every required length input must be filled, every length in the request must be used, and no length may be labelled for an input it lacks.
-    An optional x_m and y_m count, because a request may give a stage point a workflow can also default."""
+    Every required length input must be filled. Every length in the request must be used. No length may be labelled
+    for an input that the workflow lacks. An optional x_m and y_m count, because a request may give a stage point
+    that a workflow can also default."""
     found = lengths(text)
     needed = [name for name, spec in inputs.items() if spec.get("unit") == "m" and "default" not in spec]
     if not found or any(name not in KNOWN for name in needed):

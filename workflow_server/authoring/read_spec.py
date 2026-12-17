@@ -100,6 +100,7 @@ def lower_ends(edge: Any) -> Any:
     """An edge with START and END in lowercase, as the format wants."""
 
     def place(value: Any) -> Any:
+        """value in lowercase when it is START or END."""
         return value.lower() if value in ("START", "END") else value
 
     if isinstance(edge, list):

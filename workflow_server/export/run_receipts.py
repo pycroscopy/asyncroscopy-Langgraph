@@ -21,6 +21,7 @@ Receipt = dict[str, Any]
 
 
 def sha256_of(path: Path) -> str:
+    """The SHA-256 of a file, in hex."""
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
@@ -28,6 +29,7 @@ def commit_of(folder: Path) -> dict[str, Any]:
     """The git commit of a folder, and whether it had changes that are not committed."""
 
     def git(*args: str) -> str:
+        """The output of one git command in folder."""
         return subprocess.run(
             ["git", "-C", str(folder), *args], capture_output=True, text=True, check=True
         ).stdout.strip()
@@ -42,6 +44,7 @@ def commit_of(folder: Path) -> dict[str, Any]:
 
 
 def dumped(value: Any) -> str:
+    """value as sorted, indented JSON with a newline at the end."""
     return json.dumps(value, indent=1, sort_keys=True, ensure_ascii=False) + "\n"
 
 

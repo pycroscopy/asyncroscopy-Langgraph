@@ -62,16 +62,19 @@ class NotReady(KeyError):
 
 
 def power(a: float, b: float) -> float:
+    """a to the power b, refused when the result could be huge."""
     if abs(b) > 16 or abs(a) > 1e100:
         raise ValueError("the power in this expression is too large")
     return a**b
 
 
 def is_expression(value: Any) -> bool:
+    """Whether value is text in braces, such as "{shot.image}"."""
     return isinstance(value, str) and len(value) > 2 and value.startswith("{") and value.endswith("}")
 
 
 def parse(text: str) -> ast.expr:
+    """The syntax tree of the text of an expression."""
     if len(text) > 1000:
         raise ValueError("an expression may have at most 1000 characters")
     try:
@@ -95,16 +98,19 @@ def lookup(value: Any, key: Any, label: str) -> Any:
 
 
 def refuse(node: ast.AST) -> ValueError:
+    """The error for a part of an expression that is not allowed."""
     return ValueError(f"an expression cannot use {ast.unparse(node)!r}")
 
 
 def solve_constant(node: ast.Constant, names: Names) -> Any:
+    """A written number, text or None."""
     if node.value is None or isinstance(node.value, (int, float, str)):
         return node.value
     raise refuse(node)
 
 
 def solve_name(node: ast.Name, names: Names) -> Any:
+    """The outputs of the node with this name, or a constant such as pi."""
     if node.id in names:
         return names[node.id]
     if node.id.lower() in constants:
@@ -113,10 +119,12 @@ def solve_name(node: ast.Name, names: Names) -> Any:
 
 
 def solve_attribute(node: ast.Attribute, names: Names) -> Any:
+    """One output read with a dot, such as shot.image."""
     return lookup(solve(node.value, names), node.attr, ast.unparse(node))
 
 
 def solve_subscript(node: ast.Subscript, names: Names) -> Any:
+    """One item or a slice of a list, an array or a dict. A missing item is not ready yet."""
     value, label = solve(node.value, names), ast.unparse(node)
     if isinstance(node.slice, ast.Slice):
         return solve_slice(value, node.slice, label, names)
@@ -141,6 +149,7 @@ def is_written_number(node: ast.AST) -> bool:
 
 
 def solve_slice(value: Any, part: ast.Slice, label: str, names: Names) -> Any:
+    """value[first:last]. A slice cannot have a step."""
     if part.step is not None:
         raise ValueError(f"{label}: a slice cannot have a step")
     first = None if part.lower is None else solve(part.lower, names)
@@ -149,6 +158,7 @@ def solve_slice(value: Any, part: ast.Slice, label: str, names: Names) -> Any:
 
 
 def solve_arithmetic(node: ast.BinOp, names: Names) -> Any:
+    """The result of an arithmetic operator on two values."""
     left, right = solve(node.left, names), solve(node.right, names)
     if isinstance(node.op, ast.Pow):
         return power(left, right)
@@ -163,6 +173,7 @@ def solve_arithmetic(node: ast.BinOp, names: Names) -> Any:
 
 
 def solve_sign(node: ast.UnaryOp, names: Names) -> Any:
+    """The result of -, + or not on one value."""
     if type(node.op) not in operators:
         raise refuse(node)
     return operators[type(node.op)](solve(node.operand, names))
@@ -179,6 +190,7 @@ def solve_and_or(node: ast.BoolOp, names: Names) -> Any:
 
 
 def solve_comparison(node: ast.Compare, names: Names) -> bool:
+    """Whether a comparison, which can be a chain such as a < b < c, is true."""
     left = solve(node.left, names)
     for op, part in zip(node.ops, node.comparators):
         right = solve(part, names)
@@ -189,24 +201,29 @@ def solve_comparison(node: ast.Compare, names: Names) -> bool:
 
 
 def solve_choice(node: ast.IfExp, names: Names) -> Any:
+    """The value of x if c else y."""
     return solve(node.body if solve(node.test, names) else node.orelse, names)
 
 
 def solve_list(node: ast.List | ast.Tuple, names: Names) -> list[Any]:
+    """A written list or tuple, as a list."""
     return [solve(part, names) for part in node.elts]
 
 
 def has_text_keys(node: ast.Dict) -> bool:
+    """Whether every key of a written dict is text."""
     return all(isinstance(key, ast.Constant) and isinstance(key.value, str) for key in node.keys)
 
 
 def solve_dict(node: ast.Dict, names: Names) -> Names:
+    """A written dict with text keys."""
     if not has_text_keys(node):
         raise refuse(node)
     return {key.value: solve(part, names) for key, part in zip(node.keys, node.values)}
 
 
 def solve_call(node: ast.Call, names: Names) -> Any:
+    """The result of a call to first or to one of the allowed functions."""
     if not isinstance(node.func, ast.Name) or node.keywords:
         raise refuse(node)
     if node.func.id == "first":
@@ -253,6 +270,7 @@ def solve(node: ast.AST, names: Names) -> Any:
 
 
 def evaluate(text: str, names: Names) -> Any:
+    """The value of the text of an expression, without its braces."""
     return solve(parse(text), names)
 
 
@@ -278,6 +296,7 @@ def references(text: str) -> list[tuple[str, list[str], bool]]:
     found: list[tuple[str, list[str], bool]] = []
 
     def walk(node: ast.AST, inside_first: bool) -> None:
+        """Add what node reads to found."""
         check_allowed(node)
         if isinstance(node, ast.Call):
             for part in node.args:
@@ -301,10 +320,12 @@ def references(text: str) -> list[tuple[str, list[str], bool]]:
 
 
 def called_name(node: ast.Call) -> str:
+    """The name of the function that a call calls."""
     return node.func.id if isinstance(node.func, ast.Name) else ast.unparse(node.func)
 
 
 def check_allowed(node: ast.AST) -> None:
+    """Refuse a part of an expression that solve would refuse."""
     if not isinstance(node, allowed) or (isinstance(node, ast.Dict) and not has_text_keys(node)):
         raise ValueError(
             f"an expression cannot use {ast.unparse(node)!r}; it can use names, numbers, text, lists, "
@@ -320,6 +341,7 @@ def check_allowed(node: ast.AST) -> None:
 
 
 def expressions_in(value: Any) -> Iterator[str]:
+    """Every expression in value, at any depth, without its braces."""
     if is_expression(value):
         yield value[1:-1]
     elif isinstance(value, dict):

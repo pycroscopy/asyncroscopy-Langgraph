@@ -30,6 +30,7 @@ Card = dict[str, Any]
 
 
 def rule(schema: dict[str, Any], needed: bool) -> Rule:
+    """The JSON schema of one tool input as our rule. An input that is not needed gets a default of None."""
     options = [one for one in schema.get("anyOf") or [] if one.get("type") != "null"]
     shape = {**schema, **options[0]} if len(options) == 1 else schema
     made = {
@@ -50,6 +51,7 @@ def rule(schema: dict[str, Any], needed: bool) -> Rule:
 
 
 def tool_inputs(card: Card) -> Rules:
+    """The inputs of a tool card as our rules."""
     schema = card["inputs"]
     needed = set(schema.get("required") or [])
     return {
@@ -61,7 +63,7 @@ def tool_inputs(card: Card) -> Rules:
 def cards(
     server: str, offered: dict[str, Any], declared: dict[str, str] | None = None, exclude: Iterable[str] = ()
 ) -> dict[str, Card]:
-
+    """The cards of the tools that a server offers, by server.tool. Hidden and excluded tools are left out."""
     return {
         f"{server}.{name}": {
             "name": f"{server}.{name}",

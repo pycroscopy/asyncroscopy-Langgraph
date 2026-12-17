@@ -16,6 +16,8 @@ Here = dict[str, Any] | None
 
 
 class FoundKind(TextEnum):
+    """The kinds of item that find_nodes finds."""
+
     WORKFLOW = "workflow"
     AGENT = "agent"
     ROLE = "role"
@@ -24,6 +26,7 @@ class FoundKind(TextEnum):
 
 
 def say(problem: BaseException) -> str:
+    """The message of an error, or its type name when it has none."""
     return str(problem.args[0]) if problem.args else type(problem).__name__
 
 
@@ -40,20 +43,25 @@ def describe(rule: Rule) -> str:
 
 
 def ports(rules: Rules) -> dict[str, str]:
+    """Each rule in one line, by name."""
     return {name: describe(rule) for name, rule in rules.items()}
 
 
 @cache
 def wired() -> frozenset[str]:
-    """The names of what acts and steps give. An input with one of these names takes another node's output, so a card
-    asks for it even when it has a default, as line_counts does for offset_ev."""
+    """The names of what acts and steps give.
+
+    An input with one of these names takes the output of another node. So a card asks for it even when it has
+    a default, as line_counts does for offset_ev."""
     acts = {name for role in roles.values() if role.can_act for name in role.outputs(False)}
     return frozenset(acts | {name for step in steps.values() for name in step.outputs})
 
 
 def node_to_copy(kind: str, name: str, takes: Rules, short: bool) -> Reply:
-    """The node an author copies into a workflow, with the values it must be given: each as <type unit> when short,
-    else with its whole rule. The other values have defaults and are left out."""
+    """The node an author copies into a workflow, with the values it must be given.
+
+    With short, each value shows as <type unit>. Without it, each value shows its whole rule. The other values
+    have defaults and are left out."""
     must = {key: rule for key, rule in takes.items() if "default" not in rule or key in wired()}
     shown = {
         key: "<" + " ".join(filter(None, (rule.get("type"), rule.get("unit")))) + ">"
@@ -65,15 +73,18 @@ def node_to_copy(kind: str, name: str, takes: Rules, short: bool) -> Reply:
 
 
 def optional(takes: Rules, short: bool) -> list[str] | dict[str, str]:
+    """The inputs that have a default and are not left out of the node: names when short, else rules."""
     left = {key: describe(rule) for key, rule in takes.items() if "default" in rule and key not in wired()}
     return list(left) if short else left
 
 
 def gives(rules: Rules, short: bool) -> list[str] | dict[str, str]:
+    """The outputs: names when short, else rules."""
     return list(rules) if short else ports(rules)
 
 
 def role_card(role: Role, short: bool = False) -> Reply:
+    """The card of a role: its act node, its read node, or both."""
     card: Reply = {"role": role.name, "does": role.doc}
     if role.can_act:
         card["node"] = node_to_copy("act", role.name, role.sets, short)
@@ -86,10 +97,12 @@ def role_card(role: Role, short: bool = False) -> Reply:
 
 
 def filled(card: Reply) -> Reply:
+    """The card without its empty fields."""
     return {key: value for key, value in card.items() if value not in ([], {})}
 
 
 def step_card(name: str, short: bool = False) -> Reply:
+    """The card of a step."""
     step = steps[name]
     return filled(
         {
@@ -103,6 +116,7 @@ def step_card(name: str, short: bool = False) -> Reply:
 
 
 def tool_card(card: Card, connected: set[str] | None, short: bool = False) -> Reply:
+    """The card of a connected tool, and whether its server is connected now."""
     takes = tool_inputs(card)
     shown = {
         "tool": card["name"],
@@ -185,8 +199,10 @@ def tested(library: Library, name: str) -> str:
 
 
 def entry_card(library: Library, row: Row, here: Here) -> Reply:
-    """The short card of a workflow or agent that find_nodes gives: what it does, the names it takes and gives,
-    whether it can run here and how it was tested. view_workflow gives the units, defaults and nodes."""
+    """The short card of a workflow or agent that find_nodes gives.
+
+    It says what the entry does, the names it takes and gives, whether it can run here and how it was tested.
+    view_workflow gives the units, defaults and nodes."""
     spec = row["spec"]
     card = {
         "name": row["name"],
@@ -230,8 +246,10 @@ def can_run_here(needs: set[str], outside: set[str], agents: list[str], here: di
 
 
 def show_item(library: Library, item: Item, here: Here, short: bool = False) -> Reply:
-    """The card of one found item. short gives the names of what a role, step or tool takes and gives, and the type and
-    unit of what its node must be given: the rules come when the author asks for the node by its exact name."""
+    """The card of one found item.
+
+    With short, a role, step or tool card gives the names of what it takes and gives, and the type and unit of
+    what its node must be given. The rules come when the author asks for the node by its exact name."""
     if item["kind"] in (FoundKind.WORKFLOW, FoundKind.AGENT):
         return entry_card(library, item["row"], here)
     if item["kind"] == FoundKind.ROLE:
@@ -273,10 +291,12 @@ def workflow_item(row: Row, found: dict[str, Any] | None = None) -> Item:
 
 
 def port_item(kind: FoundKind, name: str, doc: str, takes: Rules, gives: Rules) -> Item:
+    """A role or step to search, by its doc and its inputs and outputs."""
     return {"kind": kind, "name": name, "about": doc, "body": json.dumps({**ports(takes), **ports(gives)})}
 
 
 def tool_item(name: str, card: Card) -> Item:
+    """A connected tool to search, by its description, its role and its input names."""
     return {
         "kind": FoundKind.TOOL,
         "name": name,

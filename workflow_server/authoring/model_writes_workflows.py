@@ -44,6 +44,8 @@ broken = (
 
 
 class ToolCall(TypedDict):
+    """One tool call the model made, and the server's reply."""
+
     turn: int
     tool: str
     arguments: dict[str, Any]
@@ -51,6 +53,8 @@ class ToolCall(TypedDict):
 
 
 class Conversation(TypedDict):
+    """A whole conversation: the task, the calls, the model's report and why it stopped."""
+
     model: str
     task: str
     seconds: float
@@ -90,6 +94,7 @@ def in_metres(task: str) -> str:
 
 
 def reply_text(result: Any) -> str:
+    """The text parts of a tool result, joined."""
     return "\n".join(part.text for part in result.content if getattr(part, "text", None)) or "(empty)"
 
 
@@ -109,6 +114,7 @@ class Author:
         *,
         draft_only: bool = False,
     ) -> None:
+        """Raises ValueError when turns is less than 1."""
         if turns < 1:
             raise ValueError("turns must be at least 1")
         self.model, self.server, self.turns, self.draft_only = model, server, turns, draft_only
@@ -116,6 +122,7 @@ class Author:
         self.refusals = refusals
 
     def show(self, line: str) -> None:
+        """Print one line of progress. Override it to send progress elsewhere."""
         print(line, flush=True)
 
     async def write(self, task: str) -> Conversation:
@@ -128,20 +135,40 @@ class Author:
             facts.update(used, tool_calls=len(done["calls"]), report=done["report"])
             return {**done, "usage": used}
 
-    async def talk(self, task: str) -> Conversation:
-        name, started = self.model.settings.model, time.time()
+    def first_messages(self, task: str) -> list[Message]:
+        """The rules and the task, which start the conversation."""
         prompt = rules + (draft_rules if self.draft_only else "")
-        messages: list[Message] = [
+        return [
             {"role": "system", "content": prompt},
             {"role": "user", "content": task + in_metres(task)},
         ]
+
+    async def offered_tools(self, client: Client) -> list[dict[str, Any]]:
+        """The server's tools as the model sees them. With draft_only, only the draft tools."""
+        as_text = getattr(self.model, "native", False)
+        tools = [tool_schema(tool, as_text) for tool in await client.list_tools()]
+        if self.draft_only:
+            tools = [tool for tool in tools if tool["function"]["name"] in draft_tools]
+        return tools
+
+    async def answer(
+        self, client: Client, turn: int, asked: list[Call], messages: list[Message], calls: list[ToolCall]
+    ) -> None:
+        """Make the calls the model asked for, and add each reply to the conversation."""
+        for call in asked:
+            done = await self.do(client, turn, call)
+            calls.append(done)
+            said = done["reply"][: self.reply_limit]
+            messages.append({"role": "tool", "tool": call["name"], "id": call["id"], "content": said})
+
+    async def talk(self, task: str) -> Conversation:
+        """Run the conversation until the model answers without a tool call, refuses too often or runs out of turns."""
+        name, started = self.model.settings.model, time.time()
+        messages = self.first_messages(task)
         calls: list[ToolCall] = []
         refused, report, stopped = 0, "", "step limit"
         async with Client(self.server) as client:
-            as_text = getattr(self.model, "native", False)
-            tools = [tool_schema(tool, as_text) for tool in await client.list_tools()]
-            if self.draft_only:
-                tools = [tool for tool in tools if tool["function"]["name"] in draft_tools]
+            tools = await self.offered_tools(client)
             for turn in range(1, self.turns + 1):
                 try:
                     text, asked = await asyncio.to_thread(
@@ -169,11 +196,7 @@ class Author:
                 if not asked:
                     stopped = "answered"
                     break
-                for call in asked:
-                    done = await self.do(client, turn, call)
-                    calls.append(done)
-                    said = done["reply"][: self.reply_limit]
-                    messages.append({"role": "tool", "tool": call["name"], "id": call["id"], "content": said})
+                await self.answer(client, turn, asked, messages, calls)
         if stopped == "step limit":
             self.show(f"step limit: the model was still calling tools after {self.turns} turns")
         seconds = round(time.time() - started, 1)

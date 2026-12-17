@@ -3,24 +3,30 @@
 import json
 from contextlib import closing
 from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
 
 from ..authoring.notebook import Trial
 from ..core.roles import ScopeError
+from ..core.scope import Values
 from ..export.challenge import find_particles_inputs, find_particles_result
 from ..graph.graph import why_not
+from ..library.library import Library
 from .mcp_scope import McpScope
 
 
 class TwinScan(McpScope):
     """The particle simulator over MCP. McpScope learns its fixed scan size from the first scan."""
 
-    def _do(self, role, args):
+    def _do(self, role: str, args: Values) -> Values:
+        """Do a scan or a field of view change. Refuse every other role."""
         if role not in ("acquire.scan", "optics.fov"):
             raise ScopeError(f"Only STEM scan and field of view changes are allowed here. Got {role}")
         return super()._do(role, args)
 
 
-def connect_twin(url, tiled):
+def connect_twin(url: str, tiled: str) -> TwinScan:
+    """Connect to the particle simulator on this computer. Ask the person when the server does not say it simulates."""
     scope = TwinScan(url, tiled=tiled, timeout=180)
     if scope.simulated is False or not scope.local:
         scope.close()
@@ -38,7 +44,8 @@ def connect_twin(url, tiled):
     return scope
 
 
-def prepare_scan(library, url, tiled):
+def prepare_scan(library: Library, url: str, tiled: str) -> None:
+    """Change find_particles in library for the simulator, which has no beam controls, and check that it can run there."""
     with closing(connect_twin(url, tiled)) as scope:
         spec = library.spec("find_particles")
         # The particle twin provides an illuminated simulated detector without beam controls.
@@ -62,19 +69,24 @@ def prepare_scan(library, url, tiled):
 
 @dataclass
 class ScanTrial(Trial):
+    """One scan of the particle simulator. It has no reference positions, so it never passes."""
+
     positions: list | None = None
 
     @property
-    def passed(self):
+    def passed(self) -> bool:
+        """Always False: there is no reference to pass against."""
         return False
 
-    def reasons(self):
+    def reasons(self) -> list[str]:
+        """What the scan found, and why it has no score."""
         return [
             self.problem or f"Returned {len(self.positions)} candidate positions.",
             "Simulated STEM scan. No reference positions supplied. No F1 score.",
         ]
 
-    def report(self, folder):
+    def report(self, folder: Path) -> None:
+        """Print the reasons, and save the positions in folder when the scan ran."""
         print(*self.reasons(), sep="\n")
         if self.executed:
             path = folder / "positions_nm.json"
@@ -83,7 +95,15 @@ class ScanTrial(Trial):
             print(path.resolve())
 
 
-def scan_trial(library, name, url, tiled, params, previous=None):
+def scan_trial(
+    library: Library,
+    name: str,
+    url: str,
+    tiled: str,
+    params: dict[str, Any],
+    previous: ScanTrial | None = None,
+) -> ScanTrial:
+    """Run the workflow name on the simulator once, and keep the positions it found."""
     trial = ScanTrial("find_particles", (1,))
     trial.runs.append(dict(seed=1, initial={"connection": "MCP", "mode": "STEM", **params}, error=""))
     try:

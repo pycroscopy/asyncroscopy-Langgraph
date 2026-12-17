@@ -33,6 +33,7 @@ class Skills:
     pause = 30.0
 
     def __init__(self, settings: SkillSettings) -> None:
+        """Name the skills server. It connects when first used."""
         self.settings, self.connected = settings, None
         self.synced = False
         self.failed_at = -self.pause
@@ -70,6 +71,7 @@ class Skills:
         made: dict[str, Any] = {}
 
         def make() -> None:
+            """Open the Link, and close it when connect stopped waiting for it."""
             try:
                 made["link"] = Link(target, timeout=self.seconds)
             except Exception as problem:
@@ -88,6 +90,7 @@ class Skills:
         )
 
     def ask(self, tool: str, **args: Any) -> dict[str, Any]:
+        """Call a tool of the skills server. After a call hangs, refuse calls for pause seconds."""
         if time.monotonic() - self.failed_at < self.pause:
             raise ConnectionError(f"the skills server hung less than {self.pause:.0f} s ago")
         started, link = time.monotonic(), None
@@ -116,6 +119,7 @@ class Skills:
         return self.ask("list_skills", name=name, lines=0)["skills"][0]["timeline"]
 
     def save(self, spec: dict[str, Any]) -> Card:
+        """Write an agent's spec as a .md skill, and return its card."""
         return self.ask("save_skill", spec=spec)
 
     def line(self, outcome: dict[str, Any]) -> tuple[str, str]:
@@ -153,6 +157,7 @@ class Skills:
             self.record(skill.name, where, outcome)
 
     def close(self) -> None:
+        """Close the connection."""
         with self.lock:
             link, self.connected = self.connected, None
         if link:

@@ -31,6 +31,7 @@ from .utils import event_log
 
 
 def key_values(pairs: list[str]) -> dict[str, Any]:
+    """The --input values as a dict. Each value is read as JSON, or kept as text when it is not JSON."""
     given = {}
     for pair in pairs:
         key, equals, value = pair.partition("=")
@@ -44,10 +45,12 @@ def key_values(pairs: list[str]) -> dict[str, Any]:
 
 
 def show(value: Any) -> None:
+    """Print value as indented JSON."""
     print(json.dumps(value, indent=2, ensure_ascii=False))
 
 
 def chosen(args: argparse.Namespace) -> Settings:
+    """The settings from --config, changed by --backend, --address, --bench and --model."""
     settings = read_settings(args.config) if args.config else Settings()
     if getattr(args, "backend", ""):
         key = "autoscript" if args.backend == Backend.DIRECT else "url"
@@ -74,38 +77,45 @@ class Desk:
 
 
 def list_workflows(desk: Desk) -> int:
+    """Command list."""
     for row in desk.library.all():
         print(f"{row['name']}  {row['spec']['description']}  [{tests(desk.library, row['name'])}]")
     return 0
 
 
 def find_nodes(desk: Desk) -> int:
+    """Command find."""
     finder = Finder(desk.library, desk.settings.search)
     return show_reply(authoring.find(desk.library, finder, " ".join(desk.args.query), desk.args.kind))
 
 
 def show_log(desk: Desk) -> int:
+    """Command log."""
     folder = server.log_folder(desk.library, desk.settings)
     show({"folder": str(folder), **event_log.summary(event_log.lines(folder, desk.args.days))})
     return 0
 
 
 def view_workflow(desk: Desk) -> int:
+    """Command view."""
     return show_reply(authoring.view(desk.library, desk.args.name, desk.args.part))
 
 
 def show_reply(reply: authoring.Reply) -> int:
+    """Print a reply. The exit code is 0 when it is ok."""
     show(reply)
     return 0 if reply["ok"] else 1
 
 
 def serve_agents(desk: Desk) -> int:
+    """Command serve."""
     port = desk.args.port or desk.settings.http_port
     server.serve(Drafts.beside(desk.library, shipped=True), replace(desk.settings, http_port=port))
     return 0
 
 
 def export_skills(desk: Desk) -> int:
+    """Command export."""
     tasks = [Task(task) for task in desk.args.task or Task]
     for report in export(desk.args.dir, tasks, desk.drafts):
         file = skill_path(desk.args.dir, report.task)
@@ -116,6 +126,7 @@ def export_skills(desk: Desk) -> int:
 
 
 def device_table(desk: Desk) -> int:
+    """Command devices."""
     surveys = [device_matrix.survey(config) for config in desk.args.configs]
     out = Path(desk.args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -129,12 +140,14 @@ def device_table(desk: Desk) -> int:
 
 
 def verify_receipt(desk: Desk) -> int:
+    """Command verify-receipt."""
     problems = run_receipts.verify(desk.args.dir)
     print("\n".join(problems) or f"{desk.args.dir} checks out")
     return 1 if problems else 0
 
 
 def run_workflow(desk: Desk) -> int:
+    """Command run. Ctrl+C stops the run before its next microscope call."""
     args, settings, library = desk.args, desk.settings, desk.drafts
     workflow = library.workflow(args.name)
     given = workflow.check().check_inputs(key_values(args.input))
@@ -143,10 +156,12 @@ def run_workflow(desk: Desk) -> int:
         print(scope.problem, file=sys.stderr)
 
     def stop(*_: int | FrameType | None) -> None:
+        """Ask the run to stop."""
         print("stopping before the next microscope call", file=sys.stderr)
         scope.stop_flag.set()
 
     def follow(entry: TraceEntry) -> None:
+        """Print one step of the run."""
         print(
             f"{entry['node']} {entry['visit']}  {entry['seconds']} s  {entry.get('error', '')}".rstrip(),
             file=sys.stderr,
@@ -177,6 +192,7 @@ def run_workflow(desk: Desk) -> int:
 
 
 def write_receipt(desk: Desk) -> int:
+    """Command receipt."""
     args, library = desk.args, desk.drafts
     if not args.challenges:
         print(
@@ -215,6 +231,7 @@ def scorer_judge(challenges: str, port: int, seeds: list[int], bench: str = "edm
 
 
 def prove_workflow(desk: Desk) -> int:
+    """Command prove."""
     args, drafts = desk.args, desk.drafts
     if not args.challenges:
         print(
@@ -255,9 +272,13 @@ def prove_workflow(desk: Desk) -> int:
 
 
 def check_run(desk: Desk) -> int:
+    """Command check."""
     args = desk.args
     show(desk.library.check_run(args.run_id, args.by, args.note))
     return 0
+
+
+Command = Callable[..., argparse.ArgumentParser]
 
 
 def add_commands(parser: argparse.ArgumentParser) -> None:
@@ -265,10 +286,19 @@ def add_commands(parser: argparse.ArgumentParser) -> None:
     commands = parser.add_subparsers(dest="command", required=True)
 
     def command(name: str, do: Callable[[Desk], int], help: str, **more: Any) -> argparse.ArgumentParser:
+        """Add one command that do runs."""
         made = commands.add_parser(name, help=help, **more)
         made.set_defaults(do=do)
         return made
 
+    add_library_commands(command)
+    add_run_commands(command)
+    add_proof_commands(command)
+    add_device_commands(command)
+
+
+def add_library_commands(command: Command) -> None:
+    """Add list, find, log and view, which only read the library and the log."""
     command("list", list_workflows, "list the proven workflows and agents in the library")
 
     find = command(
@@ -288,6 +318,9 @@ def add_commands(parser: argparse.ArgumentParser) -> None:
         "--part", default="", help="guide, spec, mermaid, lessons, runs, versions or a node name"
     )
 
+
+def add_run_commands(command: Command) -> None:
+    """Add run and serve, which use the microscope."""
     run = command(
         "run", run_workflow, "run one workflow, proven or shipped; the exit code is 0 only when it finishes"
     )
@@ -301,6 +334,9 @@ def add_commands(parser: argparse.ArgumentParser) -> None:
     serve.add_argument("--port", type=port_number, default=0)
     add_server_options(run, serve)
 
+
+def add_proof_commands(command: Command) -> None:
+    """Add prove, check, export and receipt, which score workflows and record what was checked."""
     prove = command(
         "prove",
         prove_workflow,
@@ -349,6 +385,9 @@ def add_commands(parser: argparse.ArgumentParser) -> None:
     receipt.add_argument("--workflow", default="", help="the one to export; the default is the task's own")
     add_scorer_options(prove, receipt)
 
+
+def add_device_commands(command: Command) -> None:
+    """Add verify-receipt and devices."""
     verify = command(
         "verify-receipt",
         verify_receipt,
@@ -366,6 +405,7 @@ def add_commands(parser: argparse.ArgumentParser) -> None:
 
 
 def add_server_options(*commands: argparse.ArgumentParser) -> None:
+    """Add the options that choose one server in place of the config."""
     for command in commands:
         command.add_argument(
             "--backend",
@@ -381,6 +421,7 @@ def add_server_options(*commands: argparse.ArgumentParser) -> None:
 
 
 def add_scorer_options(*commands: argparse.ArgumentParser) -> None:
+    """Add the options that the organisers' scorer needs."""
     for command in commands:
         command.add_argument(
             "--challenges",
@@ -400,6 +441,7 @@ def add_scorer_options(*commands: argparse.ArgumentParser) -> None:
 
 
 def parse(argv: Sequence[str] | None) -> argparse.Namespace:
+    """Read the command line. Options that do not go together end the program with a message."""
     parser = argparse.ArgumentParser(
         prog="workflow_server", description="Microscope workflows that run without a language model."
     )
@@ -432,6 +474,7 @@ def act(args: argparse.Namespace) -> int:
 
 
 def port_number(text: str) -> int:
+    """A port number from 1 to 65535, for argparse."""
     value = int(text)
     if not 1 <= value <= 65535:
         raise argparse.ArgumentTypeError("a port is a number from 1 to 65535")
@@ -439,6 +482,7 @@ def port_number(text: str) -> int:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    """Run the command line, and return the exit code. Errors are printed, not raised."""
     try:
         return act(parse(argv))
     except (KeyError, OSError, RuntimeError, ValueError) as problem:

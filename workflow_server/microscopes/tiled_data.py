@@ -19,6 +19,7 @@ class TiledData:
     """The arrays that one Tiled server keeps, each under the key that an acquisition tool returned."""
 
     def __init__(self, address: str, timeout: float = 60.0) -> None:
+        """Read from the Tiled server at address."""
         self.address, self.timeout = address.rstrip("/"), timeout
 
     def read(self, key: str) -> tuple[np.ndarray, dict[str, Any]]:
@@ -47,13 +48,16 @@ class TiledData:
 
     @staticmethod
     def _dtype(kind: dict[str, Any]) -> str:
+        """The numpy dtype of a Tiled data_type."""
         order = ">" if kind["endianness"] == "big" else "<"
         return f"{order}{kind['kind']}{kind['itemsize']}"
 
     def _json(self, path: str) -> dict[str, Any]:
+        """The JSON at path."""
         return json.loads(self.fetch(path, JSON))
 
     def fetch(self, path: str, kind: str) -> bytes:
+        """The bytes at path under /api/v1, of the media type kind."""
         headers = {"Accept": kind}
         secret = self._secret()
         if secret:

@@ -59,11 +59,13 @@ class EdmoreScope(McpScope):
         timeout: float = 60.0,
         scan_size: int | None = None,
     ) -> None:
+        """Connect like McpScope, with a folder for the TIFF files that hold raw camera counts."""
         self.last_mode = "tem"
         self.folder = tempfile.TemporaryDirectory(prefix="workflow_server_", ignore_cleanup_errors=True)
         super().__init__(link, device, timeout, scan_size)
 
     def close(self) -> None:
+        """Delete the TIFF folder and close the link."""
         self.folder.cleanup()
         super().close()
 
@@ -104,55 +106,67 @@ class EdmoreScope(McpScope):
             )
 
     def _act(self, tool: str, /, **args: Any) -> Values:
+        """Call a tool that acts, and give no values back."""
         self.call(tool, args, acts=True)
         return {}
 
     def _status(self) -> dict[str, Any]:
+        """EDMORE's microscope_status."""
         return self.call("microscope_status")
 
     def _set_focus(self, defocus_m: float) -> Values:
+        """Set the defocus."""
         return self._act("set_optics", defocus_nm=defocus_m * 1e9)
 
     def _set_intensity(self, intensity: float) -> Values:
+        """Set the intensity."""
         return self._act("set_optics", intensity=intensity)
 
     def _set_deflector(self, role: str, **values: float) -> Values:
+        """Set the deflector of a role, in its own unit."""
         deflector, _, size, (x, y) = DEFLECTORS[role]
         return self._act(
             "set_deflector", name=deflector, x=values[x] / size, y=values[y] / size, relative=False
         )
 
     def _read_deflector(self, role: str) -> Values:
+        """Read the deflector of a role, in SI units."""
         deflector, unit, size, names = DEFLECTORS[role]
         return {name: value * size for name, value in zip(names, self._status()[f"{deflector}_{unit}"])}
 
     def _magnify(self, magnification: float) -> Values:
+        """Set the nominal magnification nearest to the one asked for."""
         steps = [step["nominal"] for step in self.call("list_magnifications") if isinstance(step, dict)]
         if not steps:
             raise ScopeError(NOT_IMAGING)
         return self._act("set_magnification", nominal=min(steps, key=lambda step: abs(step - magnification)))
 
     def _read_magnification(self) -> Values:
+        """Read the nominal magnification."""
         status = self._status()
         if "magnification" not in status:
             raise ScopeError(NOT_IMAGING)
         return {"magnification": status["magnification"]["nominal"]}
 
     def _c2_um(self) -> list[float]:
+        """The C2 aperture's position in micrometres. Raises ScopeError when it is not inserted."""
         c2 = self._status()["apertures"]["C2"]
         if "position_um" not in c2:
             raise ScopeError(f"the C2 aperture has no position: {c2.get('error', 'it is not inserted')}")
         return c2["position_um"]
 
     def _move_aperture(self, x_m: float, y_m: float) -> Values:
+        """Move the C2 aperture to x_m, y_m."""
         x_um, y_um = self._c2_um()
         return self._act("aperture", name="C2", action="move", dx_um=x_m * 1e6 - x_um, dy_um=y_m * 1e6 - y_um)
 
     def _read_aperture(self) -> Values:
+        """Read the C2 aperture's position."""
         x_um, y_um = self._c2_um()
         return {"x_m": x_um * 1e-6, "y_m": y_um * 1e-6}
 
     def _switch_beam(self, blanked: bool) -> Values:
+        """Blank or unblank the beam."""
         return self._act("beam_control", beam_on=not blanked)
 
     def _move_axes(self, **axes: float | None) -> Values:
@@ -167,31 +181,38 @@ class EdmoreScope(McpScope):
         return self._act("move_stage", **given, relative=False) if given else {}
 
     def _read_axes(self) -> Values:
+        """Read the stage. EDMORE reports no beta tilt, so b_rad is None."""
         stage = self._status()["stage"]
         position = {f"{axis}_m": stage[f"{axis}_um"] * 1e-6 for axis in "xyz"}
         return {**position, "a_rad": math.radians(stage["alpha_deg"]), "b_rad": None}
 
     def mode(self) -> str:
+        """The optical mode, tem or stem."""
         if "get_parameters" not in self.commands:
             return self.last_mode
         return "stem" if str(self.command("get_parameters").get("optical_mode")).lower() == "stem" else "tem"
 
     def _change_mode(self, mode: str) -> None:
+        """Switch to the optical mode tem or stem."""
         self._act("stem_mode", stem=mode == "stem")
         self.last_mode = mode
 
     def _light(self) -> Values:
+        """The spot size and intensity, to set them back later."""
         status = self._status()
         return {"spot_size": status["spot_size"], "intensity": status["intensity"]}
 
     def _set_light(self, light: Values) -> None:
+        """Set the spot size and intensity."""
         self._act("set_optics", **light)
 
     def _set_field(self, fov_m: float) -> Values:
+        """Set the STEM scan field."""
         self.enter("stem")
         return self._act("stem_mode", stem=True, scan_field_nm=fov_m * 1e9)
 
     def _place_beam_in_stem(self, x: float, y: float) -> Values:
+        """Switch to STEM and place the beam."""
         self.enter("stem")
         return self._place_beam(x, y)
 

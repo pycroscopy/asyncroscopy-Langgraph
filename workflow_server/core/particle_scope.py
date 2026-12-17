@@ -3,10 +3,10 @@
 import math
 from typing import Any
 
-from .roles import Role, ScopeError, check_args, number, roles, text, whole
-from .scope import DirectScope, Values
+from .roles import Role, Rules, ScopeError, check_args, number, roles, text, whole
+from .scope import DirectScope, Scope, Values
 from .tem_camera import camera_particles
-from .walk_workflow import Runner, run_record
+from .walk_workflow import Runner, RunRecord, Spec, run_record
 
 camera_role = Role(
     "acquire.tem_particles",
@@ -50,7 +50,7 @@ def scan_metadata(md: Any) -> Values:
     return {key: value for key, value in data.items() if value is not None}
 
 
-def scope_for_workflow(scope, workflow):
+def scope_for_workflow(scope: Scope, workflow: Any) -> Scope:
     """Borrow the existing twin connection and cancellation state for explicit particle surveys."""
     if type(scope) is not DirectScope:
         return scope
@@ -66,6 +66,7 @@ class ParticleScope(DirectScope):
     """Add survey acquisition only to the particle workflow."""
 
     def tem_survey(self) -> Values:
+        """One TEM camera image at intensity 0.6, with the old intensity put back after it."""
         self.enter("tem")
         original = self.read("optics.intensity")
         try:
@@ -75,6 +76,7 @@ class ParticleScope(DirectScope):
             self.act("optics.intensity", **original)
 
     def _picture(self, frame: Any) -> Values:
+        """The usual image outputs, with the scan metadata in STEM or the time of the image in TEM."""
         result = super()._picture(frame)
         if self.mode() == "stem":
             result["metadata"] = scan_metadata(frame.metadata)
@@ -84,6 +86,7 @@ class ParticleScope(DirectScope):
         return result
 
     def _do(self, role: str, a: Values) -> Values:
+        """Carry out an act of role. acquire.tem_particles runs the camera survey."""
         if role == "acquire.tem_particles":
             self.enter("tem")
             return camera_particles(self, **a)
@@ -93,7 +96,7 @@ class ParticleScope(DirectScope):
         return picture
 
 
-def survey_ports(node):
+def survey_ports(node: Spec) -> tuple[Rules, Rules] | None:
     """Only explicit survey nodes extend the standard scan inputs and outputs."""
     if node.get("act") != "acquire.scan" or "survey_mode" not in (node.get("with") or {}):
         return None
@@ -106,10 +109,14 @@ def survey_ports(node):
 
 
 class SurveyRunner(Runner):
-    def ports(self, owner, node):
+    """A Runner that also runs scan nodes with a survey_mode."""
+
+    def ports(self, owner: Any, node: Spec) -> tuple[Rules, Rules]:
+        """The survey ports of a survey scan node, else the usual ports."""
         return survey_ports(node) or super().ports(owner, node)
 
-    def call(self, owner, name, node, args):
+    def call(self, owner: Any, name: str, node: Spec, args: Values) -> Values:
+        """Run a survey scan, with a TEM camera image first in TEM_STEM mode, or any other node as usual."""
         if node.get("act") == "acquire.scan" and "survey_mode" in args:
             settings = dict(args)
             mode = settings.pop("survey_mode")
@@ -121,7 +128,8 @@ class SurveyRunner(Runner):
         return super().call(owner, name, node, args)
 
 
-def run_particle_spec(specs, name, scope, inputs):
+def run_particle_spec(specs: dict[str, Spec], name: str, scope: Scope, inputs: Values | None) -> RunRecord:
+    """Run the particle workflow name from specs with survey scans, and return the run record."""
     spec = specs[name]
     inputs = check_args(f"workflow {name}", inputs or {}, spec.get("inputs") or {})
     runner = SurveyRunner(scope, float(spec.get("max_seconds") or 600), specs)

@@ -21,6 +21,8 @@ EDGE_KEYS = ("from", "to", "when", "otherwise", "max_visits")
 
 
 class RunStatus(TextEnum):
+    """Where a run stands, or how it ended."""
+
     RUNNING = "running"
     DONE = "done"
     FAILED = "failed"
@@ -34,6 +36,8 @@ Edge = TypedDict(
 
 
 class TraceEntry(TypedDict, total=False):
+    """One visit to a node: what it was given, what it gave, and how long it took."""
+
     node: str
     visit: int
     given: Any
@@ -43,6 +47,8 @@ class TraceEntry(TypedDict, total=False):
 
 
 class RunRecord(TypedDict, total=False):
+    """What a run did, from its inputs to its outputs, with the trace of every node."""
+
     run_id: str
     workflow: str
     hash: str
@@ -59,10 +65,12 @@ class RunRecord(TypedDict, total=False):
 
 
 def kind_of(node: Spec) -> NodeKind:
+    """What the node does, from the first kind key it has."""
     return next(kind for kind in NodeKind if kind in node)
 
 
 def edge_routes(edges: list) -> Iterator[Edge]:
+    """Every edge as an Edge dict. A pair [a, b] becomes an edge from a to b without a condition."""
     for edge in edges:
         if isinstance(edge, dict):
             yield {key: edge.get(key) for key in EDGE_KEYS}
@@ -94,10 +102,12 @@ def in_order(spec: Spec) -> list:
 
 
 def edge_condition(edge: Edge) -> str | None:
+    """The condition of edge without its braces, or None."""
     return edge["when"][1:-1] if is_expression(edge["when"]) else edge["when"]
 
 
 def next_node(edge: Edge, names: Names) -> str:
+    """Where edge leads now. Refuse a node that has used up the visits the edge allows."""
     to = edge["to"] if edge["when"] is None or evaluate(edge_condition(edge), names) else edge["otherwise"]
     if edge["max_visits"] is not None and to != END and names["visits"][to] >= edge["max_visits"]:
         raise ScopeError(
@@ -153,6 +163,7 @@ def restored(spec: Spec, inputs: Names) -> list[str]:
 
 
 def step_limit(spec: Spec) -> int:
+    """The most node visits a run of spec may take before it counts as stuck."""
     return 10 + len(spec["nodes"]) * (
         2 + sum(edge["max_visits"] or 0 for edge in edge_routes(in_order(spec)))
     )
@@ -171,6 +182,7 @@ def base_ports(node: Spec) -> tuple[Rules, Rules] | None:
 
 
 def is_setting(value: Any) -> bool:
+    """Whether value is small enough to keep in the used output: a plain value or a short list of numbers."""
     return (
         value is None
         or isinstance(value, (bool, int, float, str))
@@ -180,6 +192,21 @@ def is_setting(value: Any) -> bool:
             and all(isinstance(one, (int, float)) for one in value)
         )
     )
+
+
+def check_outputs(gives: Rules, got: Names) -> None:
+    """Refuse outputs that miss a key of gives, or a number output that is not finite."""
+    missing = sorted(set(gives) - set(got))
+    if missing:
+        raise ScopeError(f"it did not return {', '.join(missing)}")
+    for key, rule in gives.items():
+        value = got[key]
+        if (
+            rule.get("type") in ("number", "integer")
+            and isinstance(value, float)
+            and not math.isfinite(value)
+        ):
+            raise ScopeError(f"it gave {key} = {value}, which is not a finite number")
 
 
 def said_plainly(problem: Exception) -> str:
@@ -201,6 +228,7 @@ class Runner:
         self.unrestored: list[str] = []
 
     def left(self) -> float:
+        """The seconds the run has left. Raise when it was stopped or has no time left."""
         if self.scope.stop_flag.is_set():
             raise Stopped("the run was stopped")
         left = self.deadline - time.perf_counter()
@@ -209,15 +237,18 @@ class Runner:
         return left
 
     def pause(self, seconds: float) -> None:
+        """Wait seconds, unless the run is stopped first or the wait would pass the time limit."""
         if seconds > self.left():
             raise ScopeError(f"waiting {seconds:g} s would pass the time limit of the run (max_seconds)")
         if self.scope.stop_flag.wait(seconds):
             raise Stopped("the run was stopped")
 
     def report(self, entry: TraceEntry) -> None:
+        """Tell a watcher about a trace entry. A subclass can send it on."""
         pass
 
     def logged(self, entry: TraceEntry, work: Callable[[TraceEntry], Names]) -> Names:
+        """Run work and add entry to the trace, with its outputs or its error and its time."""
         started = time.perf_counter()
         try:
             got = work(entry)
@@ -260,6 +291,7 @@ class Runner:
             self.path.pop()
 
     def call(self, owner: Any, name: str, node: Spec, args: Names) -> Names:
+        """Do what the node does with its checked args."""
         kind = kind_of(node)
         if kind is NodeKind.ACT:
             return self.scope.act(node[kind], **args)
@@ -279,22 +311,13 @@ class Runner:
         taken: Names = {}
 
         def work(entry: TraceEntry) -> Names:
+            """Fill in the inputs, call the node, and check its outputs."""
             given = fill(node.get("with") or {}, names)
             entry["given"] = plain(given)
             takes, gives = self.ports(owner, node)
             taken.update(check_args(f"node {label}", given, takes))
             got = self.call(owner, name, node, taken)
-            missing = sorted(set(gives) - set(got))
-            if missing:
-                raise ScopeError(f"it did not return {', '.join(missing)}")
-            for key, rule in gives.items():
-                value = got[key]
-                if (
-                    rule.get("type") in ("number", "integer")
-                    and isinstance(value, float)
-                    and not math.isfinite(value)
-                ):
-                    raise ScopeError(f"it gave {key} = {value}, which is not a finite number")
+            check_outputs(gives, got)
             return got
 
         got = self.logged({"node": label, "visit": visit}, work)
@@ -347,6 +370,7 @@ class Runner:
         return one
 
     def enter(self, one: Any, inputs: Names) -> Names:
+        """Run one with inputs under its time limit, then put back what it changed."""
         spec = self.spec_of(one)
         return self.within(spec, lambda: self.restoring(spec, inputs, lambda: self.walk(one, inputs)))
 
@@ -358,6 +382,7 @@ class Runner:
         limit = step_limit(spec)
 
         def names() -> Names:
+            """The values an expression can read now."""
             return {"inputs": inputs, "visits": dict(visits), **outputs}
 
         here = next_node(leaving[START], names())
@@ -368,6 +393,18 @@ class Runner:
             outputs[here], visits[here] = self.run_node(spec, here, spec["nodes"][here], names())
             here = next_node(leaving[here], names())
         return {name: fill(value, names()) for name, value in (spec.get("outputs") or {}).items()}
+
+
+def add_unrestored(record: RunRecord, unrestored: list[str]) -> None:
+    """Fail a run that could not put back every setting, unless it was stopped, and say what stayed changed."""
+    if record["status"] != RunStatus.STOPPED:
+        record["status"] = RunStatus.FAILED
+    record["error"] = "; ".join(
+        [
+            *([record["error"]] if record["error"] else []),
+            "could not put back " + ", ".join(unrestored),
+        ]
+    )
 
 
 def run_record(
@@ -408,14 +445,7 @@ def run_record(
         except Exception as problem:
             runner.unrestored.append(f"finish: {problem}")
     if runner.unrestored:
-        if record["status"] != RunStatus.STOPPED:
-            record["status"] = RunStatus.FAILED
-        record["error"] = "; ".join(
-            [
-                *([record["error"]] if record["error"] else []),
-                "could not put back " + ", ".join(runner.unrestored),
-            ]
-        )
+        add_unrestored(record, runner.unrestored)
     record["seconds"] = round(time.perf_counter() - begin, 2)
     record["role_calls"] = len(scope.calls) - calls_before
     record["trace"] = runner.trace

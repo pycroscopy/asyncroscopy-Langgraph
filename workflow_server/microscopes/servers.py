@@ -26,6 +26,8 @@ reserved = {name.split(".")[0] for name in roles}
 
 
 class ServerState(TextEnum):
+    """Where a server's connection stands."""
+
     WAITING = "waiting"
     CONNECTED = "connected"
     REFUSED = "refused"
@@ -41,6 +43,8 @@ class Origin(TextEnum):
 
 @dataclass
 class Server:
+    """One server: its settings, its connection, and the tools and roles it offers."""
+
     settings: ServerSettings
     origin: Origin = Origin.CONFIG
     state: ServerState = ServerState.WAITING
@@ -52,6 +56,7 @@ class Server:
 
     @property
     def address(self) -> str:
+        """Where the server is, safe to show."""
         return shown(self.settings.url) if self.settings.url else self.settings.autoscript
 
 
@@ -73,6 +78,7 @@ def slug(name: Any, used: Iterable[str] | set[str]) -> str:
 
 
 def angstrom_database(app: str) -> Path:
+    """The file of the Angstrom app's database. app is angstrom or a path."""
     if app.lower() == "angstrom":
         return Path(os.environ.get("APPDATA", Path.home())) / "com.sciagentgui.app" / "em-agent-gui.db"
     return Path(app)
@@ -119,7 +125,10 @@ def check_listed(one: Any) -> tuple[str, bool]:
 
 
 class Connected(Scope):
+    """Every server in the config, and those an app adds, as one scope whose roles go to the microscope."""
+
     def __init__(self, settings: Settings, library: "Library", instance: str = "") -> None:
+        """Connect the servers in settings. instance is this server's own id, so it never connects to itself."""
         super().__init__()
         self.settings, self.library, self.instance = settings, library, instance
         self.servers = {one.name: Server(one) for one in settings.servers}
@@ -131,29 +140,36 @@ class Connected(Scope):
 
     @property
     def kind(self) -> str:
+        """The backend of the microscope, or none."""
         return self.microscope.scope.kind if self.microscope else "none"
 
     @property
     def bench(self) -> str:
+        """Which twin or microscope the microscope is, from the config."""
         return (self.microscope.settings.bench or self.microscope.settings.name) if self.microscope else ""
 
     @property
     def notes(self) -> str:
+        """What the config says an author must know about the microscope."""
         return self.microscope.settings.notes if self.microscope else ""
 
     @property
     def unreadable(self) -> frozenset[str] | set[str]:
+        """The microscope's roles that can be set but not read back."""
         return self.microscope.scope.unreadable if self.microscope else frozenset()
 
     def available(self) -> set[str]:
+        """The microscope's roles."""
         return self.microscope.scope.available() if self.microscope else set()
 
     def info(self) -> Values:
+        """What a run record keeps about the microscope."""
         if not self.microscope:
             return {"backend": "none", "roles": []}
         return {**self.microscope.scope.info(), "bench": self.bench}
 
     def tools(self) -> dict[str, Card]:
+        """The tools a workflow can use, by server.tool name. The tools of a microscope not in use are left out."""
         return {
             name: card
             for server in list(self.servers.values())
@@ -246,6 +262,7 @@ class Connected(Scope):
         return None, "; ".join(["no connected server is a microscope", *failed])
 
     def _alive(self, server: Server) -> bool:
+        """Whether a connected server still answers."""
         if server.state != ServerState.CONNECTED:
             return False
         if server.link:
@@ -257,6 +274,7 @@ class Connected(Scope):
             return False
 
     def _connect(self, server: Server) -> None:
+        """Connect one server again unless it still answers, and record its state."""
         if self._alive(server):
             return
         told = server.problem if server.state == ServerState.WAITING else ""
@@ -298,6 +316,7 @@ class Connected(Scope):
         server.tools = cards(one.name, server.link.offered, declared, one.exclude)
 
     def _drop(self, server: Server) -> None:
+        """Close one server's connection and forget its tools."""
         for part in (server.scope, server.link):
             try:
                 if part:
@@ -308,16 +327,19 @@ class Connected(Scope):
         server.state, server.instrument = ServerState.WAITING, False
 
     def close(self) -> None:
+        """Close every server's connection."""
         for server in self.servers.values():
             self._drop(server)
 
     def begin(self, run_id: str, what: str, tools: Any = ()) -> None:
+        """Take the turn of the microscope and of each server whose tools the run uses."""
         used = {name.split(".")[0] for name in tools}
         for server in self.servers.values():
             if server.link and (server is self.microscope or server.settings.name in used):
                 server.link.take_turn(run_id, f"workflow {what}", self.stop_flag)
 
     def finish(self) -> None:
+        """End the run on the microscope and give back every turn. Raises ScopeError with all that failed."""
         problems = []
         steps = [self.microscope.scope.finish] if self.microscope else []
         for step in [*steps, *(server.link.give_turn for server in self.servers.values() if server.link)]:
@@ -329,12 +351,15 @@ class Connected(Scope):
             raise ScopeError("; ".join(problems))
 
     def _do(self, role: str, args: Values) -> Values:
+        """Do one role on the microscope."""
         return self.microscope.scope._do(role, args)
 
     def _get(self, role: str) -> Values:
+        """Read one role from the microscope."""
         return self.microscope.scope._get(role)
 
     def _use(self, name: str, args: Values, limit: float) -> Values:
+        """Call the tool named server.tool, and return its value and images."""
         card = self.tools()[name]
         server = self.servers[card["server"]]
         got = server.link.ask(
@@ -348,9 +373,11 @@ class Connected(Scope):
         return {"value": value, "images": pictures(got)}
 
     def status(self) -> list[dict[str, Any]]:
+        """The state of each server, for connected_servers."""
         return [self._status_of(server) for server in list(self.servers.values())]
 
     def _status_of(self, server: Server) -> dict[str, Any]:
+        """The state of one server."""
         unused = self.other_microscope(server)
         return {
             "name": server.settings.name,

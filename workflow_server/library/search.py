@@ -28,10 +28,12 @@ Item = dict[str, Any]
 
 
 def words(text: Any) -> list[str]:
+    """The lowercase words and numbers of text. An underscore splits words."""
     return re.findall(r"[a-z0-9]+", str(text).lower().replace("_", " "))
 
 
 def keyword_order(query: str, items: list[Item]) -> list[int]:
+    """The items that match the words of query, best first: those with every word, then those with any word."""
     wanted = [word for word in dict.fromkeys(words(query)) if word not in common]
     if not wanted:
         return []
@@ -63,6 +65,7 @@ def keyword_order(query: str, items: list[Item]) -> list[int]:
 
 
 def fuse(by_meaning: list[int], by_word: list[int], closeness: dict[int, float]) -> list[int]:
+    """One order from the order by meaning and the order by words, weighted by how close each item is in meaning."""
     scores = {}
     for order, start in ((by_meaning, 60 / 1.2), (by_word, 60 / 0.9)):
         for rank, item in enumerate(order):
@@ -72,12 +75,15 @@ def fuse(by_meaning: list[int], by_word: list[int], closeness: dict[int, float])
 
 
 class Finder:
+    """Ranks library items for a request, with the embedding model of the settings when there is one."""
+
     def __init__(self, library: "Library", settings: "SearchSettings") -> None:
         self.library, self.settings = library, settings
         self.digest: str | None = None
         self.lock = threading.Lock()
 
     def _embed(self, texts: list[str], seconds: float) -> np.ndarray:
+        """The vectors of texts from the embedding model."""
         with event_log.timed(Event.MODEL, model=self.settings.model, texts=len(texts)) as facts:
             reply = httpx2.post(
                 f"{self.settings.url.rstrip('/')}/api/embed",
@@ -90,6 +96,7 @@ class Finder:
             return np.array(got["embeddings"], dtype=np.float32)
 
     def _model(self) -> str:
+        """The model name with its digest, so a changed model makes new vectors."""
         if self.digest is None:
             listing = httpx2.get(f"{self.settings.url.rstrip('/')}/api/tags", timeout=5)
             listing.raise_for_status()
@@ -104,11 +111,13 @@ class Finder:
         return self.digest
 
     def _prefix(self, document: int) -> str:
+        """The text some models need before a query (0) or a document (1)."""
         return next(
             (pair[document] for name, pair in prefixes.items() if self.settings.model.startswith(name)), ""
         )
 
     def index(self, items: list[Item], seconds: float = 20.0) -> list[np.ndarray]:
+        """The vector of each item. Only items whose text changed are embedded again."""
         model = self._model()
         texts = {
             f"{item['kind']} {item['name']}": (
@@ -130,7 +139,7 @@ class Finder:
         return [kept[key][1] for key in texts]
 
     def rank(self, query: str, items: list[Item]) -> tuple[list[int], str]:
-
+        """The items in order for query, and how they were ranked."""
         if not items:
             return [], "by name"
         by_word = keyword_order(query, items)

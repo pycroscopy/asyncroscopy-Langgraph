@@ -20,21 +20,26 @@ edge_keys = {"from", "to", "when", "otherwise", "max_visits"}
 
 
 def close_to(word: Any, options: Iterable[Any]) -> str:
+    """A hint that names up to three options that look like word, or ""."""
     near = difflib.get_close_matches(str(word), [str(o) for o in options], 3, 0.5)
     return f" Did you mean {' or '.join(near)}?" if near else ""
 
 
 def is_number(value: Any) -> bool:
+    """Whether value is an int or a float, and not a bool."""
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
 def is_whole(value: Any, low: int, high: int) -> bool:
+    """Whether value is an int from low to high, and not a bool."""
     return isinstance(value, int) and not isinstance(value, bool) and low <= value <= high
 
 
 def unit_problems(where: str, value: str, given: Rule, wanted: Rule) -> list[str]:
-    """A whole output in a unit that the input does not take, such as metres into beam.place x, which runs from 0 to 1.
-    An output without a unit can be anything, so only one with a unit is compared."""
+    """The problem when a whole output has a unit that the input does not take.
+
+    An example is metres into beam.place x, which runs from 0 to 1. An output without a unit can be anything,
+    so only an output with a unit is compared."""
     has, needs = given.get("unit") or "", wanted.get("unit") or ""
     share = wanted.get("max") is not None and wanted["max"] <= 1 and (wanted.get("min") or 0) >= 0
     if not has or has == needs or not (needs or share):
@@ -55,6 +60,7 @@ def rule_problems(what: str, rules: Rules) -> list[str]:
 
 
 def one_rule_problems(label: str, rule: Rule) -> list[str]:
+    """What is wrong with one rule: its type, min, max, choices and default."""
     if not isinstance(rule, dict) or rule.get("type") not in input_types:
         return [f"{label} needs a type: {', '.join(input_types)}"]
     low, high = rule.get("min"), rule.get("max")
@@ -94,7 +100,9 @@ def reach(begin: str, links: list[Link], without: str | None = None) -> set[str]
 
 
 def edge_problems(edges: list, nodes: dict[str, Spec]) -> list[str]:
-    """What is wrong with the edges. Each stage needs the one before it to be right, so the first that fails ends the check."""
+    """What is wrong with the edges.
+
+    Each stage needs the stage before it to be right, so the first stage that fails ends the check."""
     bad = [problem for edge in edges for problem in shape_problems(edge)]
     if bad:
         return bad
@@ -106,6 +114,7 @@ def edge_problems(edges: list, nodes: dict[str, Spec]) -> list[str]:
 
 
 def shape_problems(edge: Any) -> list[str]:
+    """What is wrong with the shape of one edge: a pair, or an object with known keys."""
     shown = json.dumps(edge)
     if not isinstance(edge, dict):
         if isinstance(edge, list) and len(edge) == 2:
@@ -123,6 +132,7 @@ def shape_problems(edge: Any) -> list[str]:
 
 
 def place_problems(links: list[Link], nodes: dict[str, Spec]) -> list[str]:
+    """The arrows that name an unknown node, or that go into start or out of end."""
     bad, known = [], {START, END, *nodes}
     for begin, end in links:
         for place in (begin, end):
@@ -134,6 +144,7 @@ def place_problems(links: list[Link], nodes: dict[str, Spec]) -> list[str]:
 
 
 def leaving_problems(edges: list, links: list[Link], nodes: dict[str, Spec]) -> list[str]:
+    """The nodes with more than one edge out, and a start without exactly one edge out."""
     bad = []
     for name in nodes:
         leaving = sum(edge["from"] == name for edge in routes(edges))
@@ -148,6 +159,7 @@ def leaving_problems(edges: list, links: list[Link], nodes: dict[str, Spec]) -> 
 
 
 def reach_problems(links: list[Link], nodes: dict[str, Spec]) -> list[str]:
+    """The nodes that start cannot reach, and the nodes that cannot get to end."""
     bad = []
     from_start = reach(START, links)
     to_end = reach(END, [(end, begin) for begin, end in links])
@@ -180,6 +192,7 @@ def loop_problems(edges: list) -> list[str]:
 
 
 def edge_links(edge: Edge) -> list[Link]:
+    """The arrows of one edge: to, and otherwise when the edge has a condition."""
     return [
         (edge["from"], edge[key]) for key in ("to", "otherwise") if key == "to" or edge["when"] is not None
     ]

@@ -43,6 +43,8 @@ server_keys = {
 
 @dataclass(frozen=True)
 class ServerSettings:
+    """One server from the config: where it is, and what the workflow server may use of it."""
+
     name: str
     url: str = ""
     autoscript: str = ""
@@ -54,6 +56,7 @@ class ServerSettings:
     notes: str = ""
 
     def token(self) -> str | None:
+        """The token from the environment variable token_env, or None when the server needs none."""
         if not self.token_env:
             return None
         if not os.environ.get(self.token_env):
@@ -65,6 +68,8 @@ class ServerSettings:
 
 @dataclass(frozen=True)
 class AgentSettings:
+    """The model that runs agent nodes, and its limits."""
+
     url: str = "http://127.0.0.1:11434"
     model: str = ""
     key_env: str = ""
@@ -76,6 +81,8 @@ class AgentSettings:
 
 @dataclass(frozen=True)
 class SearchSettings:
+    """The embedding model that find_nodes searches with."""
+
     url: str = "http://127.0.0.1:11434"
     model: str = "nomic-embed-text"
 
@@ -90,6 +97,8 @@ class SkillSettings:
 
 @dataclass(frozen=True)
 class Settings:
+    """Everything the config sets. The defaults serve on this computer only, with no servers."""
+
     name: str = "workflow_server"
     http_host: str = "127.0.0.1"
     http_port: int = default_port
@@ -105,6 +114,7 @@ class Settings:
 
 
 def is_loopback(host: Any) -> bool:
+    """Whether host is this computer."""
     try:
         return ipaddress.ip_address(str(host).strip("[]")).is_loopback
     except ValueError:
@@ -112,6 +122,7 @@ def is_loopback(host: Any) -> bool:
 
 
 def server_settings(name: Any, given: Any) -> ServerSettings:
+    """Check one server entry of the config and return its settings. Raises ValueError on the first problem."""
     if not name_rule.match(str(name)):
         raise ValueError(
             f"server name {name!r} must be lowercase letters, digits and underscores, starting with a letter"
@@ -124,18 +135,7 @@ def server_settings(name: Any, given: Any) -> ServerSettings:
             f"server {name} has unknown keys {', '.join(extra)}; it takes {', '.join(sorted(server_keys))}"
         )
     url, autoscript = str(given.get("url") or "").strip(), str(given.get("autoscript") or "").strip()
-    if bool(url) == bool(autoscript):
-        raise ValueError(f"server {name} needs either url or autoscript")
-    if url:
-        parts = urlsplit(url)
-        if parts.scheme not in ("http", "https") or not parts.hostname:
-            raise ValueError(f"server {name}: {url!r} is not an http address")
-        if parts.username or parts.password:
-            raise ValueError(
-                f"server {name}: put the token in an environment variable and name it in token_env, not in the address"
-            )
-    elif not re.match(r"^[^:/\s]+:\d{1,5}$", autoscript):
-        raise ValueError(f"server {name}: autoscript must be HOST:PORT, not {autoscript!r}")
+    check_address(name, url, autoscript)
     exclude = given.get("exclude") or []
     if not isinstance(exclude, list) or not all(isinstance(one, str) for one in exclude):
         raise ValueError(f"server {name}: exclude must be a list of tool names; * stands for any letters")
@@ -160,7 +160,24 @@ def server_settings(name: Any, given: Any) -> ServerSettings:
     )
 
 
+def check_address(name: Any, url: str, autoscript: str) -> None:
+    """Raise ValueError unless the server has exactly one of an http url and an AutoScript HOST:PORT."""
+    if bool(url) == bool(autoscript):
+        raise ValueError(f"server {name} needs either url or autoscript")
+    if url:
+        parts = urlsplit(url)
+        if parts.scheme not in ("http", "https") or not parts.hostname:
+            raise ValueError(f"server {name}: {url!r} is not an http address")
+        if parts.username or parts.password:
+            raise ValueError(
+                f"server {name}: put the token in an environment variable and name it in token_env, not in the address"
+            )
+    elif not re.match(r"^[^:/\s]+:\d{1,5}$", autoscript):
+        raise ValueError(f"server {name}: autoscript must be HOST:PORT, not {autoscript!r}")
+
+
 def section(raw: dict[str, Any], name: str, problems: list[str]) -> dict[str, Any]:
+    """The known keys of one config section. Unknown keys and a section that is not a mapping go into problems."""
     value = raw.get(name) or {}
     if not isinstance(value, dict):
         problems.append(f"{name} must be a mapping")
@@ -180,6 +197,7 @@ def section(raw: dict[str, Any], name: str, problems: list[str]) -> dict[str, An
 def number(
     given: dict[str, Any], key: str, kind: type, low: float, high: float, problems: list[str], where: str
 ) -> None:
+    """Add a problem when given[key] is set but is not a kind from low to high."""
     value = given.get(key)
     if value is not None and (
         isinstance(value, bool)
@@ -230,11 +248,13 @@ def from_raw(raw: Any) -> Settings:
 
 
 def check_text(where: str, value: Any, problems: list[str]) -> None:
+    """Add a problem when value is set but is not text."""
     if value is not None and not isinstance(value, str):
         problems.append(f"{where} must be text, not {value!r}")
 
 
 def check_skills(skills: dict[str, Any], problems: list[str]) -> None:
+    """Add a problem when skills has both url and folder, or its url is not an http address."""
     if skills.get("url") and skills.get("folder"):
         problems.append("skills takes url or folder, not both")
     url = skills.get("url")
@@ -275,7 +295,7 @@ def read_servers(given: Any, problems: list[str]) -> list[ServerSettings]:
 
 
 def read_settings(path: str | Path) -> Settings:
-
+    """Read the YAML config at path. Raises ValueError when it is missing, not YAML or wrong."""
     path = Path(path)
     if not path.exists():
         raise ValueError(f"there is no config file {path}")

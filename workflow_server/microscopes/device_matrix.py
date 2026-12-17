@@ -29,6 +29,7 @@ class Survey:
 
 
 def survey(config: str | Path) -> Survey:
+    """Connect to the microscope of one config, and see which workflows it can run and how each last ran there."""
     settings = read_settings(config)
     library = Library(settings.database or None)
     drafts = Drafts(library, shipped=True)
@@ -66,6 +67,7 @@ def survey(config: str | Path) -> Survey:
 
 
 def cell(one: dict[str, Any]) -> str:
+    """One cell of the table: whether the workflow can run, and its last run."""
     sign = "no" if one["why_not"] else "yes"
     run = one["run"]
     if not run:
@@ -76,6 +78,7 @@ def cell(one: dict[str, Any]) -> str:
 
 
 def table(surveys: list[Survey]) -> str:
+    """The surveys as Markdown: one table of workflows by microscope, then a section per microscope."""
     names = sorted({name for one in surveys for name in one.workflows})
     heads = [one.bench or Path(one.config).stem for one in surveys]
     lines = [
@@ -104,4 +107,5 @@ def table(surveys: list[Survey]) -> str:
 
 
 def as_json(surveys: list[Survey]) -> list[dict[str, Any]]:
+    """The surveys as plain dicts, for devices.json."""
     return [asdict(one) for one in surveys]
