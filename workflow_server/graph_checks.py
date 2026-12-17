@@ -32,6 +32,18 @@ def is_whole(value: Any, low: int, high: int) -> bool:
     return isinstance(value, int) and not isinstance(value, bool) and low <= value <= high
 
 
+def unit_problems(where: str, value: str, given: Rule, wanted: Rule) -> list[str]:
+    """A whole output in a unit that the input does not take, such as metres into beam.place x, which runs from 0 to 1.
+    An output without a unit can be anything, so only one with a unit is compared."""
+    has, needs = given.get("unit") or "", wanted.get("unit") or ""
+    share = wanted.get("max") is not None and wanted["max"] <= 1 and (wanted.get("min") or 0) >= 0
+    if not has or has == needs or not (needs or share):
+        return []
+    return [
+        f"{where} is in {needs or 'shares from 0 to 1'}, but {value} is in {has}; wire an output in {needs or 'shares'}"
+    ]
+
+
 def rule_problems(what: str, rules: Rules) -> list[str]:
     """What is wrong with the rules for the inputs of a workflow, or the answer of an agent."""
     bad = []

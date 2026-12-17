@@ -43,7 +43,7 @@ def test_a_sweep_finds_focus_and_needs_no_llm(scope, sweep):
         (lambda s: s["nodes"]["focus"].update({"with": {"defocus_m": "{open('x')}"}}), "cannot call open"),
         (lambda s: s["nodes"]["focus"].update({"with": {"defocus_m": "{(lambda: 1)()}"}}), "cannot call"),
         (lambda s: s["edges"][5].pop("max_visits"), "has no limit"),
-        (lambda s: s["edges"].pop(), "never gets to end"),
+        (lambda s: s["edges"].__setitem__(-1, ["settle", "shot"]), "never gets to end"),
         (lambda s: s["edges"].append(["plan", "shot"]), "2 edges leaving it"),
         (lambda s: s["outputs"].update(x="{score.all}", y="{shot.all}"), 'Add "collect"'),
         (lambda s: s.update(restore=["acquire.image"]), "is not a role that can be read and set"),

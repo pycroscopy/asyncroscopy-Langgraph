@@ -29,6 +29,7 @@ from .graph_checks import (
     name_rule,
     reach,
     rule_problems,
+    unit_problems,
 )
 from .particle_scope import SurveyRunner, scope_for_workflow, survey_ports
 from .roles import Rule, ScopeError, ValueType, check_args, check_value, roles, types
@@ -44,6 +45,7 @@ from .walk_workflow import (
     Spec,
     TraceEntry,
     base_ports,
+    in_order,
     next_node,
     reachable,
     restored,
@@ -370,7 +372,7 @@ class Workflow(Entry):
     ) -> None:
         super().__init__(spec, book, above, memo)
         self.nodes: dict[str, Spec] = self.spec.get("nodes") or {}
-        self.edges: list = self.spec.get("edges") or []
+        self.edges: list = in_order(self.spec)
         self.outputs: Names = self.spec.get("outputs") or {}
 
     def children(self) -> dict[str, Entry]:
@@ -611,14 +613,15 @@ class Workflow(Entry):
 
     def _type_problems(self, where: str, value: Any, rule: Rule) -> list[str]:
         """What a run would refuse: value is one whole output or input, as "{node.output}", whose type the rule does
-        not take. Only the types check_value enforces are compared, and a number may still be a whole number."""
-        given = self._source_rule(value[1:-1]).get("type") if is_expression(value) else None
-        wanted = rule.get("type")
+        not take, or a unit that is not the rule's. Only the types check_value enforces are compared, and a number may
+        still be a whole number."""
+        source = self._source_rule(value[1:-1]) if is_expression(value) else {}
+        given, wanted = source.get("type"), rule.get("type")
         known = {*types, "image"}
         if given is None or given == wanted or given not in known or wanted not in known:
-            return []
+            return unit_problems(where, value, source, rule)
         if {given, wanted} <= {ValueType.NUMBER, ValueType.INTEGER}:
-            return []
+            return unit_problems(where, value, source, rule)
         article = "an" if str(given)[0] in "aeiou" else "a"
         return [f"{where} must be {wanted}, but {value} gives {article} {given}"]
 

@@ -70,6 +70,29 @@ def edge_routes(edges: list) -> Iterator[Edge]:
             yield {"from": edge[0], "to": edge[1], "when": None, "otherwise": None, "max_visits": None}
 
 
+def edge_start(edge: Any) -> Any:
+    """Where an edge leaves from, or None when it has no shape the check would take."""
+    if isinstance(edge, list) and len(edge) == 2:
+        return edge[0]
+    return edge.get("from") if isinstance(edge, dict) else None
+
+
+def in_order(spec: Spec) -> list:
+    """The edges of a workflow with the listed order filled in: start goes to the first node, and a node that no edge
+    leaves goes to the next node, the last one to end. A spec keeps only the edges its author wrote."""
+    edges, nodes = spec.get("edges") or [], spec.get("nodes")
+    if not isinstance(edges, list) or not isinstance(nodes, dict):
+        return edges
+    leaving = {edge_start(edge) for edge in edges}
+    names = list(nodes)
+    filled = [] if START in leaving or not names else [[START, names[0]]]
+    filled += edges
+    for place, name in enumerate(names):
+        if name not in leaving:
+            filled.append([name, names[place + 1] if place + 1 < len(names) else END])
+    return filled
+
+
 def edge_condition(edge: Edge) -> str | None:
     return edge["when"][1:-1] if is_expression(edge["when"]) else edge["when"]
 
@@ -97,7 +120,7 @@ def ways(edge: Edge, inputs: Names) -> list[str]:
 def reachable(spec: Spec, inputs: Names) -> set[str]:
     """The nodes a run with these inputs can reach. A branch that the inputs rule out needs none of its roles."""
     leaving: dict[str, list[Edge]] = {}
-    for edge in edge_routes(spec.get("edges") or []):
+    for edge in edge_routes(in_order(spec)):
         leaving.setdefault(edge["from"], []).append(edge)
     seen, todo = set(), [START]
     while todo:
@@ -131,7 +154,7 @@ def restored(spec: Spec, inputs: Names) -> list[str]:
 
 def step_limit(spec: Spec) -> int:
     return 10 + len(spec["nodes"]) * (
-        2 + sum(edge["max_visits"] or 0 for edge in edge_routes(spec.get("edges") or []))
+        2 + sum(edge["max_visits"] or 0 for edge in edge_routes(in_order(spec)))
     )
 
 
@@ -329,7 +352,7 @@ class Runner:
 
     def walk(self, spec: Spec, inputs: Names) -> Names:
         """Follow the edges from start to end, one node at a time."""
-        leaving = {edge["from"]: edge for edge in edge_routes(spec.get("edges") or [])}
+        leaving = {edge["from"]: edge for edge in edge_routes(in_order(spec))}
         outputs: Names = {}
         visits: dict[str, int] = dict.fromkeys(spec["nodes"], 0)
         limit = step_limit(spec)

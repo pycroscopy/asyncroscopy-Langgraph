@@ -5,11 +5,11 @@ A workflow is a small graph that drives instruments. You write it once as JSON. 
 ## Steps to follow
 
 1. Call find_nodes with the task in plain words. If a workflow fits, run it. Do not write a second one.
-2. Call find_nodes with the exact names of the nodes you need. Copy the input and output names exactly. Never guess them.
+2. Each role, step and tool card gives node: the node to copy, with the values it must be given as <type unit>. A role that can be read also gives read_node. Copy the node and fill in each value. Leave out the optional values unless the request names them: their defaults suit this microscope. Call find_nodes with the exact name of a node for its units and docs.
 3. Call draft_workflow with action check. Fix every problem it lists.
 4. Call draft_workflow with action create. Put the user's own words in reason.
 5. Call run_workflow. Read the outputs, or the error.
-6. If the run fails, call draft_workflow with action patch, and say in reason what was wrong. Run it again with the same inputs. When that run finishes, the fix is kept as a lesson.
+6. If the run fails, call draft_workflow with action patch, and say in reason what was wrong. A patch that adds a node sends nodes with every node, in the order they run. Run it again with the same inputs. When that run finishes, the fix is kept as a lesson.
 
 ## The parts of a workflow
 
@@ -17,7 +17,7 @@ A workflow is a small graph that drives instruments. You write it once as JSON. 
 - description: what it does and when to use it.
 - inputs: values the user may change. Each one has a type (number, integer, string, boolean, list or object) and may have default, unit, min, max and doc. An input without a default must be given at every run.
 - nodes: the steps, by name.
-- edges: the order of the nodes, from "start" to "end".
+- edges: optional. The nodes run in the order you list them; add edges only to choose or loop (see Order).
 - outputs: the results, each one an expression.
 - restore: optional. A list of roles to put back when the run ends, also after an error, for example ["optics.focus"]. Use it for every setting that must come back. draft_workflow names the settings that a workflow leaves changed. It cannot undo a connected tool. It puts back every value of a role: ["stage.move"] also undoes a height the workflow set. Leave out a role the workflow must leave changed; set a tilt back with a node.
 - max_seconds: optional time limit. It is 600 when you leave it out.
@@ -53,11 +53,14 @@ Text in curly braces is calculated. The whole value must be the expression: "{sh
 
 There is no Python. If you need a calculation, look for a step with find_nodes.
 
-## Edges
+## Order
 
-- ["a", "b"] goes from a to b.
+The nodes run in the order you list them: the first node runs first, each node goes on to the next one, and the last one goes to "end". You need no edges for this.
+
+Add an edge only where the order must change. A node with an edge leaving it does not go on to the next node.
+
 - {"from": "a", "when": "a.value > 3", "to": "b", "otherwise": "c"} chooses. The when text has no braces.
-- Every node has one edge leaving it. One edge leaves "start". Every node must get to "end".
+- ["a", "b"] sends a to b instead of to the next node. ["a", "end"] ends the run after a.
 - An edge that goes back makes a loop. It needs "max_visits": the most times the target node may run. At the limit the run fails, so the when text must end the loop first.
 
 ## Complete example
@@ -75,7 +78,6 @@ This workflow takes one image and measures its contrast. Send it as spec, exactl
     "shot": {"act": "acquire.image", "with": {"size": "{inputs.size}"}},
     "score": {"step": "contrast", "with": {"image": "{shot.image}"}}
   },
-  "edges": [["start", "shot"], ["shot", "score"], ["score", "end"]],
   "outputs": {"contrast": "{score.contrast}", "mean": "{score.mean}"}
 }
 ```
@@ -122,9 +124,7 @@ This workflow tries several focus values, finds the one with the lowest contrast
     "settle": {"act": "optics.focus", "with": {"defocus_m": "{best.x}"}}
   },
   "edges": [
-    ["start", "begin"], ["begin", "plan"], ["plan", "focus"], ["focus", "shot"], ["shot", "score"],
-    {"from": "score", "when": "visits.score < inputs.count", "to": "focus", "otherwise": "scores", "max_visits": 50},
-    ["scores", "best"], ["best", "inside"], ["inside", "settle"], ["settle", "end"]
+    {"from": "score", "when": "visits.score < inputs.count", "to": "focus", "otherwise": "scores", "max_visits": 50}
   ],
   "outputs": {"defocus_m": "{best.x}"}
 }

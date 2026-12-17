@@ -3,23 +3,20 @@
 Each answer is a Reply that a model reads. It has ok, and next says what to do with it. A refusal has problems.
 """
 
-import json
 import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Iterable
 
 from . import units
-from .graph import SKILL, Agent, Entry, entry, is_agent, node_kinds
+from .graph import Agent, Entry, entry, is_agent
 from .graph_checks import close_to
 from .library import Author, Library, Row
-from .node_cards import FoundKind, Here, Reply, entry_card, items, names_only, proven, say, show_item, tests
+from .node_cards import FoundKind, Here, Reply, entry_card, items, proven, say, show_item, tests
 from .read_spec import read_spec
 from .roles import TextEnum
 from .scope import plain
 from .search import Finder, Item
 from .walk_workflow import RunRecord, RunStatus, Spec
-from .walk_workflow import edge_condition as condition
-from .walk_workflow import edge_routes as routes
 
 if TYPE_CHECKING:
     from .skill_source import Skills
@@ -65,6 +62,12 @@ def fail(problems: str | Iterable[str], next: str) -> Reply:
     }
 
 
+empty_library = (
+    "the library has no workflows yet. Write one from roles and steps: call find_nodes with the task in plain words "
+    "and leave kind empty"
+)
+
+
 def find(
     library: Library,
     finder: Finder,
@@ -83,15 +86,17 @@ def find(
         return list_all(library, everything, here)
     chosen, how = choose(finder, query, everything, limit)
     if not chosen:
-        return fail(
-            f"nothing matches {query!r}",
-            f"search again in other words, or leave the query empty to list all names. Search was {how}",
+        again = (
+            empty_library
+            if kind and not library.all()
+            else "search again in other words, or leave the query empty to list all names"
         )
+        return fail(f"nothing matches {query!r}", f"{again}. Search was {how}")
     reply = {"ok": True, "best": [f"{item['kind']} {item['name']}" for item in chosen], "search": how}
     named = set(re.findall(r"[\w.]+", query))
     for word in FoundKind:
         shown = [
-            with_request(as_found(show_item(library, item, here), item, named), item, query)
+            with_request(show_item(library, item, here, short=item["name"] not in named), item, query)
             for item in chosen
             if item["kind"] == word
         ]
@@ -118,9 +123,15 @@ def list_all(library: Library, everything: list[Item], here: Here) -> Reply:
     for item in everything:
         if item["kind"] == FoundKind.TOOL:
             tools.setdefault(item["card"]["server"], []).append(item["card"]["tool"])
+    reply = {
+        key: value
+        for key, value in {**reply, "tools": tools}.items()
+        if value not in ({}, []) or key == "workflows"
+    }
+    if not cards and not library.all():
+        return {**reply, "next": empty_library}
     return {
         **reply,
-        "tools": tools,
         "next": 'call find_nodes with the task, or with exact names such as "optics.focus contrast", '
         "to see inputs and outputs",
     }
@@ -167,13 +178,6 @@ def fitted_first(query: str, ranked: list[Item]) -> list[Item]:
     return (
         ranked if best is None or best is runs[0] else [best] + [item for item in ranked if item is not best]
     )
-
-
-def as_found(card: Reply, item: Item, named: set[str]) -> Reply:
-    """A step, role or tool comes with units and docs only when the query names it exactly; else with its port names."""
-    if item["kind"] in (FoundKind.WORKFLOW, FoundKind.AGENT) or item["name"] in named:
-        return card
-    return names_only(card)
 
 
 def with_request(card: Reply, item: Item, query: str) -> Reply:
@@ -262,48 +266,13 @@ def summary(library: Library, row: Row) -> Reply:
         shown = ("skill", "tools", "answer", "model", "max_turns")
         reply.update({key: spec[key] for key in shown if spec.get(key)}, kind=FoundKind.AGENT)
     else:
-        reply.update(outputs=spec.get("outputs") or {}, graph=drawn(spec), source=outline(spec))
+        shown = {key: spec[key] for key in ("nodes", "edges", "outputs", "restore") if spec.get(key)}
+        reply.update(shown)
     lessons = library.lessons(name)[:3]
     if lessons:
         reply["lessons"] = lessons
     more = f"start it with run_workflow. For more, give part: {', '.join(parts)} or a node name"
     return {**reply, "next": more}
-
-
-def outline(spec: Spec) -> str:
-    lines = []
-    for name, node in spec["nodes"].items():
-        kind = next(kind for kind in node_kinds if kind in node)
-        given = f" {json.dumps(node['with'])}" if node.get("with") else ""
-        skill = f" skill {node[SKILL]}" if SKILL in node else ""
-        lines.append(
-            f"{name}: {kind} {node[kind]}{skill}{given}{' (collect)' if node.get('collect') else ''}"
-        )
-    return "\n".join(lines)
-
-
-def drawn(spec: Spec) -> dict[str, Any]:
-    """The graph as apps draw it."""
-
-    def place(name: str) -> str:
-        return {"start": "START", "end": "END"}.get(name, name)
-
-    nodes = {
-        name: {
-            "block": next(f"{kind} {node[kind]}" for kind in node_kinds if kind in node)
-            + (f" skill {node[SKILL]}" if SKILL in node else "")
-        }
-        for name, node in spec["nodes"].items()
-    }
-    edges = []
-    for edge in routes(spec["edges"]):
-        entry = {"from": place(edge["from"]), "to": place(edge["to"])}
-        if edge["when"] is not None:
-            entry.update(when=condition(edge), otherwise=place(edge["otherwise"]))
-        if edge["max_visits"] is not None:
-            entry["max_visits"] = edge["max_visits"]
-        edges.append(entry)
-    return {"nodes": nodes, "edges": edges}
 
 
 def sections(text: str) -> dict[str, str]:
@@ -344,6 +313,8 @@ def manage(
         spec = read_spec(spec, name)
     except ValueError as problem:
         return fail(say(problem), "nothing was saved. Send spec again as one JSON object")
+    inside = spec.pop("guide", None)
+    guide = guide if guide is not None else inside if isinstance(inside, str) else None
     name = name or str(spec.get("name", ""))
     if name == manual_name:
         return fail(f"{manual_name} is the manual's name", "choose another name")

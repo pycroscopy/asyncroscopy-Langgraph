@@ -177,7 +177,7 @@ def test_view_goes_from_short_to_one_part(library, sweep, scope):
     library.save_run(library.workflow("contrast_sweep").run(scope))
     whole = authoring.view(library, "contrast_sweep")
     assert whole["tests"].startswith("1 of 1 runs finished on bench") and "spec" not in whole
-    assert "focus: act optics.focus" in whole["source"]
+    assert whole["nodes"] == sweep["nodes"] and "graph" not in whole
     assert authoring.view(library, "contrast_sweep", "focus")["node"] == sweep["nodes"]["focus"]
     assert authoring.view(library, "contrast_sweep", "spec")["spec"]["nodes"] == sweep["nodes"]
     assert "graph TD" in authoring.view(library, "contrast_sweep", "mermaid")["mermaid"]
@@ -252,10 +252,16 @@ def test_units_and_docs_come_for_nodes_named_exactly(library):
     words = by_words(library)
     loose = authoring.find(library, words, "brightness of a thin specimen in focus", "step")["steps"]
     exact = authoring.find(library, words, "contrast", "step")["steps"]
-    assert next(card for card in loose if card["step"] == "contrast")["with"] == ["image", "border"]
-    assert next(card for card in exact if card["step"] == "contrast")["with"]["image"].startswith("image")
+    short = next(card for card in loose if card["step"] == "contrast")
+    assert short["node"] == {"step": "contrast", "with": {"image": "<image counts>"}} and short[
+        "optional"
+    ] == ["border"]
+    assert next(card for card in exact if card["step"] == "contrast")["node"]["with"]["image"].startswith(
+        "image"
+    )
     role = authoring.find(library, words, "optics.focus", "role")["roles"][0]
-    assert role["role"] == "optics.focus" and role["act_with"]["defocus_m"].startswith("number m")
+    assert role["role"] == "optics.focus" and role["node"]["with"]["defocus_m"].startswith("number m")
+    assert role["read_node"] == {"read": "optics.focus"}
 
 
 def test_a_card_says_who_wrote_the_workflow(library, sweep):
@@ -268,7 +274,7 @@ def test_blocks_are_short_until_asked(library):
     names = authoring.find(library, None)
     assert set(names["roles"]) == set(roles) and len(json.dumps(names)) < 8000
     one = authoring.find(library, None, "optics.focus contrast")
-    assert one["roles"][0]["act_with"]["defocus_m"].startswith("number m, -0.003 to 0.003")
+    assert one["roles"][0]["node"]["with"]["defocus_m"].startswith("number m, -0.003 to 0.003")
     assert [step["step"] for step in one["steps"]] == ["contrast"] and len(json.dumps(one)) < 2500
     assert authoring.find(library, by_words(library), "take one camera image", "role")["roles"][0][
         "role"

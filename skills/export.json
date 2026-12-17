@@ -1,13 +1,13 @@
 {
  "center_c2_aperture": {
-  "export_hash": "05b90b88acc80686ace91718afa780c4cf8ffd849b7bc2b5ffd75d5d92a2b5a9",
+  "export_hash": "4d7a28fcb6a965d8919cbfefaca9ff70e4ffe0d85908a2aeda841ee9676a40a9",
   "sources": {
    "workflow_server/challenge.py": "0670317d5670957db929d65525c3894e727348df1940d64485ed8047cc39a1bb",
    "workflow_server/expressions.py": "6d25ab6b1db521b8ff4a00a189c401fc4f083d7e445538e15795f665f8fdb67a",
    "workflow_server/roles.py": "7e2e94c2d8018f1e8d4ef99eab68cec3024fe033695faa0f3bee2d5d9ab60f12",
    "workflow_server/scope.py": "9e705c8dc1415952564a549f5679f74343cd4bf42862449eefb0c5ea39029d4a",
-   "workflow_server/steps.py": "1558555e4e07b6d7bdde4c9d4b85e5fc5b0314eefce09624dc273b140698ad63",
-   "workflow_server/walk_workflow.py": "2b959a63c370be485af13e8cded5b7d9acc4654ce7b661bdaf668d7d630d9778"
+   "workflow_server/steps.py": "bf86931caa307597419076bc3d4a62ab886328a0103b8ad957e7c0da7e281d03",
+   "workflow_server/walk_workflow.py": "f12f7e85e917ab56e25126bbc52fb63dd8e9dcbb0d3012261a2958495d6ede4e"
   },
   "task": "center_c2_aperture",
   "workflow": "center_c2_aperture",
@@ -21,14 +21,14 @@
   ]
  },
  "eucentric_height": {
-  "export_hash": "71a33baee7f10bde7c314236036be79bc7f74fc1ad9a75aadeafa7df6216ba27",
+  "export_hash": "571343a14afe4d92007b28a8c97e23433ba72225d3acd732c98007f3b30cae5d",
   "sources": {
    "workflow_server/challenge.py": "0670317d5670957db929d65525c3894e727348df1940d64485ed8047cc39a1bb",
    "workflow_server/expressions.py": "6d25ab6b1db521b8ff4a00a189c401fc4f083d7e445538e15795f665f8fdb67a",
    "workflow_server/roles.py": "7e2e94c2d8018f1e8d4ef99eab68cec3024fe033695faa0f3bee2d5d9ab60f12",
    "workflow_server/scope.py": "9e705c8dc1415952564a549f5679f74343cd4bf42862449eefb0c5ea39029d4a",
-   "workflow_server/steps.py": "1558555e4e07b6d7bdde4c9d4b85e5fc5b0314eefce09624dc273b140698ad63",
-   "workflow_server/walk_workflow.py": "2b959a63c370be485af13e8cded5b7d9acc4654ce7b661bdaf668d7d630d9778"
+   "workflow_server/steps.py": "bf86931caa307597419076bc3d4a62ab886328a0103b8ad957e7c0da7e281d03",
+   "workflow_server/walk_workflow.py": "f12f7e85e917ab56e25126bbc52fb63dd8e9dcbb0d3012261a2958495d6ede4e"
   },
   "task": "eucentric_height",
   "workflow": "eucentric_height",
@@ -40,7 +40,7 @@
   ]
  },
  "find_particles": {
-  "export_hash": "414ea50089da8675323df69a992ef85408e5d457c8e8a89d106a49ba80da760d",
+  "export_hash": "9b64b392db4043fa98c09fb9bdc108f1a5bbdb561575e018614e76e30e20a5fc",
   "sources": {
    "workflow_server/challenge.py": "0670317d5670957db929d65525c3894e727348df1940d64485ed8047cc39a1bb",
    "workflow_server/expressions.py": "6d25ab6b1db521b8ff4a00a189c401fc4f083d7e445538e15795f665f8fdb67a",
@@ -48,9 +48,9 @@
    "workflow_server/particle_survey.py": "eb3b424a3de0ec4140babad355898bdbc363fa67673bbece3755a79c98f8e364",
    "workflow_server/roles.py": "7e2e94c2d8018f1e8d4ef99eab68cec3024fe033695faa0f3bee2d5d9ab60f12",
    "workflow_server/scope.py": "9e705c8dc1415952564a549f5679f74343cd4bf42862449eefb0c5ea39029d4a",
-   "workflow_server/steps.py": "1558555e4e07b6d7bdde4c9d4b85e5fc5b0314eefce09624dc273b140698ad63",
+   "workflow_server/steps.py": "bf86931caa307597419076bc3d4a62ab886328a0103b8ad957e7c0da7e281d03",
    "workflow_server/tem_camera.py": "9271674586e38941db37b2e1b45316f31d5523f763e05e2ac4ab8e86bee8bdaf",
-   "workflow_server/walk_workflow.py": "2b959a63c370be485af13e8cded5b7d9acc4654ce7b661bdaf668d7d630d9778"
+   "workflow_server/walk_workflow.py": "f12f7e85e917ab56e25126bbc52fb63dd8e9dcbb0d3012261a2958495d6ede4e"
   },
   "task": "find_particles",
   "workflow": "find_particles",
@@ -60,14 +60,14 @@
   ]
  },
  "raster_count": {
-  "export_hash": "346f6b535ef13bcbb61a705b77b53c05fdb5ca87a1464cba93c35245a4bd0026",
+  "export_hash": "036acb9a573a425b832f39eddf46cf6a4cfb179d3212794f88baedf5d5c35919",
   "sources": {
    "workflow_server/challenge.py": "0670317d5670957db929d65525c3894e727348df1940d64485ed8047cc39a1bb",
    "workflow_server/expressions.py": "6d25ab6b1db521b8ff4a00a189c401fc4f083d7e445538e15795f665f8fdb67a",
    "workflow_server/roles.py": "7e2e94c2d8018f1e8d4ef99eab68cec3024fe033695faa0f3bee2d5d9ab60f12",
    "workflow_server/scope.py": "9e705c8dc1415952564a549f5679f74343cd4bf42862449eefb0c5ea39029d4a",
-   "workflow_server/steps.py": "1558555e4e07b6d7bdde4c9d4b85e5fc5b0314eefce09624dc273b140698ad63",
-   "workflow_server/walk_workflow.py": "2b959a63c370be485af13e8cded5b7d9acc4654ce7b661bdaf668d7d630d9778"
+   "workflow_server/steps.py": "bf86931caa307597419076bc3d4a62ab886328a0103b8ad957e7c0da7e281d03",
+   "workflow_server/walk_workflow.py": "f12f7e85e917ab56e25126bbc52fb63dd8e9dcbb0d3012261a2958495d6ede4e"
   },
   "task": "raster_count",
   "workflow": "raster_count",
@@ -79,14 +79,14 @@
   ]
  },
  "tem_autofocus": {
-  "export_hash": "0f8c030e36c33edf94c65ff9ea06af45927f4a4ce5fb9dc16fa32eaa8720c62a",
+  "export_hash": "61bf2924333aad9c60cf023cb64ab7d1d8d585316d7eddd2562feac14f297d55",
   "sources": {
    "workflow_server/challenge.py": "0670317d5670957db929d65525c3894e727348df1940d64485ed8047cc39a1bb",
    "workflow_server/expressions.py": "6d25ab6b1db521b8ff4a00a189c401fc4f083d7e445538e15795f665f8fdb67a",
    "workflow_server/roles.py": "7e2e94c2d8018f1e8d4ef99eab68cec3024fe033695faa0f3bee2d5d9ab60f12",
    "workflow_server/scope.py": "9e705c8dc1415952564a549f5679f74343cd4bf42862449eefb0c5ea39029d4a",
-   "workflow_server/steps.py": "1558555e4e07b6d7bdde4c9d4b85e5fc5b0314eefce09624dc273b140698ad63",
-   "workflow_server/walk_workflow.py": "2b959a63c370be485af13e8cded5b7d9acc4654ce7b661bdaf668d7d630d9778"
+   "workflow_server/steps.py": "bf86931caa307597419076bc3d4a62ab886328a0103b8ad957e7c0da7e281d03",
+   "workflow_server/walk_workflow.py": "f12f7e85e917ab56e25126bbc52fb63dd8e9dcbb0d3012261a2958495d6ede4e"
   },
   "task": "tem_autofocus",
   "workflow": "tem_autofocus",

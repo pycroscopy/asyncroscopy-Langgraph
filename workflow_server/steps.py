@@ -648,7 +648,13 @@ def keep(found: list[dict], ranges: dict[str, list[float]]) -> Outputs:
         "pixel_m": number(
             "m", "pixel size of this image: the pixel_m output of the node that took it", min=1e-13
         ),
-        "width_m": number("m", "width of the square", min=1e-12),
+        "width_m": number(
+            "m",
+            "width of the square: about the size of one feature, such as 1e-8 for 10 nm particles; "
+            "a wider square averages a small feature away",
+            default=1e-8,
+            min=1e-12,
+        ),
     },
     {
         "x_m": number(

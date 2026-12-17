@@ -327,7 +327,7 @@ def test_an_agent_can_run_workflows_but_not_itself(library, sweep, scope):
         library,
         "patch",
         "contrast_sweep",
-        {"nodes": {"ask": {"agent": "defocus_agent"}}, "edges": [["start", "ask"], ["ask", "end"]]},
+        {"nodes": {"focus": {"agent": "defocus_agent"}}},
     )
     assert "run itself" in " ".join(reply["problems"])
     assert "used by defocus_agent" in authoring.manage(library, "delete", "contrast_sweep")["problems"][0]
@@ -491,7 +491,7 @@ def test_the_apps_servers_become_nodes_and_leave_again(analysis, library):
     made.runner.close()
     states = {one["name"]: one["state"] for one in first["servers"]}
     assert states == {"my_maths": "connected", "gone": "failed"} and first["microscope"] is None
-    assert found["tools"][0]["tool"] == "my_maths.add" and "a" in found["tools"][0]["with"]
+    assert found["tools"][0]["tool"] == "my_maths.add" and "a" in found["tools"][0]["node"]["with"]
     assert saved["ok"] and ran["outputs"] == {"x": 3.0}, ran
     assert last["servers"] == [] and "no connected server has it" in refused["error"] and not bad["ok"]
 

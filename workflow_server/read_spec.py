@@ -111,6 +111,21 @@ def lower_ends(edge: Any) -> Any:
     return edge
 
 
+dollar = re.compile(r"^\$\{([^{}]+)\}$|^\$([A-Za-z_][\w.\[\]]*)$")
+
+
+def plain_braces(value: Any) -> Any:
+    """The value with "${a.b}" and "$a.b" written as "{a.b}", the template habits of other languages."""
+    if isinstance(value, str):
+        found = dollar.match(value.strip())
+        return "{" + (found.group(1) or found.group(2)) + "}" if found else value
+    if isinstance(value, list):
+        return [plain_braces(item) for item in value]
+    if isinstance(value, dict):
+        return {key: plain_braces(item) for key, item in value.items()}
+    return value
+
+
 def read_spec(spec: Any, name: str) -> Spec:
     """The spec as a model sent it, with the slips repaired that have only one meaning. Other slips raise ValueError."""
     spec = unpack(spec, "spec")
@@ -122,7 +137,16 @@ def read_spec(spec: Any, name: str) -> Spec:
     if isinstance(spec.get("edges"), list):
         spec["edges"] = [lower_ends(edge) for edge in spec["edges"]]
     if isinstance(spec.get("nodes"), dict):
-        spec["nodes"] = {key: brace_check(node) for key, node in spec["nodes"].items()}
+        spec["nodes"] = {
+            key: brace_check(
+                {**node, "with": plain_braces(node["with"])}
+                if isinstance(node, dict) and "with" in node
+                else node
+            )
+            for key, node in spec["nodes"].items()
+        }
+    if isinstance(spec.get("outputs"), dict):
+        spec["outputs"] = plain_braces(spec["outputs"])
     if name and spec.get("name", name) != name:
         raise ValueError(f"name is {name!r} but spec.name is {spec['name']!r}; use the same name in both")
     return spec

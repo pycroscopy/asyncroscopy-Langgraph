@@ -137,6 +137,19 @@ def default_path() -> Path:
     return Path(os.environ.get("WORKFLOW_SERVER_DB") or Path.home() / ".workflow_server" / "workflows.db")
 
 
+def in_new_order(old: dict[str, Any], sent: dict[str, Any], merged: dict[str, Any]) -> dict[str, Any]:
+    """The merged nodes in run order. Nodes run in the order listed, so a patch that lists every node gives the order,
+    and one that adds a node without listing them all is refused: the new node would have no place."""
+    listed = [name for name, node in sent.items() if node is not None]
+    if set(listed) >= set(merged):
+        return {name: merged[name] for name in listed}
+    if set(merged) - set(old):
+        raise ValueError(
+            "a new node needs its place in the run order: send nodes with every node, in the order they run"
+        )
+    return merged
+
+
 class Library:
     """The workflows that have been proven to work, with their runs, proofs and the tries that failed.
 
@@ -315,8 +328,9 @@ class Library:
             if key == "name" and value != name:
                 raise ValueError("patch cannot rename a workflow; create a new one")
             if key in ("nodes", "inputs", "outputs", "answer") and isinstance(value, dict):
-                merged = {**(spec.get(key) or {}), **value}
-                spec[key] = {k: v for k, v in merged.items() if v is not None}
+                before = spec.get(key) or {}
+                kept = {k: v for k, v in {**before, **value}.items() if v is not None}
+                spec[key] = in_new_order(before, value, kept) if key == "nodes" else kept
             elif value is None:
                 spec.pop(key, None)
             else:

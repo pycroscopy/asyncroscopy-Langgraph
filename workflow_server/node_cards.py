@@ -1,6 +1,7 @@
 """The cards that find_nodes shows: one for each workflow, agent, role, step and tool, with its inputs and outputs."""
 
 import json
+from functools import cache
 from typing import Any
 
 from .graph import entry, is_agent
@@ -42,48 +43,86 @@ def ports(rules: Rules) -> dict[str, str]:
     return {name: describe(rule) for name, rule in rules.items()}
 
 
-def role_card(role: Role) -> Reply:
-    card = {"role": role.name, "does": role.doc}
+@cache
+def wired() -> frozenset[str]:
+    """The names of what acts and steps give. An input with one of these names takes another node's output, so a card
+    asks for it even when it has a default, as line_counts does for offset_ev."""
+    acts = {name for role in roles.values() if role.can_act for name in role.outputs(False)}
+    return frozenset(acts | {name for step in steps.values() for name in step.outputs})
+
+
+def node_to_copy(kind: str, name: str, takes: Rules, short: bool) -> Reply:
+    """The node an author copies into a workflow, with the values it must be given: each as <type unit> when short,
+    else with its whole rule. The other values have defaults and are left out."""
+    must = {key: rule for key, rule in takes.items() if "default" not in rule or key in wired()}
+    shown = {
+        key: "<" + " ".join(filter(None, (rule.get("type"), rule.get("unit")))) + ">"
+        if short
+        else describe(rule)
+        for key, rule in must.items()
+    }
+    return {kind: name, "with": shown} if shown else {kind: name}
+
+
+def optional(takes: Rules, short: bool) -> list[str] | dict[str, str]:
+    left = {key: describe(rule) for key, rule in takes.items() if "default" in rule and key not in wired()}
+    return list(left) if short else left
+
+
+def gives(rules: Rules, short: bool) -> list[str] | dict[str, str]:
+    return list(rules) if short else ports(rules)
+
+
+def role_card(role: Role, short: bool = False) -> Reply:
+    card: Reply = {"role": role.name, "does": role.doc}
     if role.can_act:
-        card.update(act_with=ports(role.sets), act_gives=ports(role.outputs(False)))
+        card["node"] = node_to_copy("act", role.name, role.sets, short)
+        card["optional"] = optional(role.sets, short)
+        card["gives"] = gives(role.outputs(False), short)
     if role.can_read:
-        card["read_gives"] = ports(role.outputs(True))
-    return card
+        card["read_node"] = {"read": role.name}
+        card["read_gives"] = gives(role.outputs(True), short)
+    return filled(card)
 
 
-def step_card(name: str) -> Reply:
-    return {
-        "step": name,
-        "does": steps[name].doc,
-        "with": ports(steps[name].inputs),
-        "gives": ports(steps[name].outputs),
-    }
+def filled(card: Reply) -> Reply:
+    return {key: value for key, value in card.items() if value not in ([], {})}
 
 
-port_fields = ("with", "gives", "act_with", "act_gives", "read_gives")
+def step_card(name: str, short: bool = False) -> Reply:
+    step = steps[name]
+    return filled(
+        {
+            "step": name,
+            "does": step.doc,
+            "node": node_to_copy("step", name, step.inputs, short),
+            "optional": optional(step.inputs, short),
+            "gives": gives(step.outputs, short),
+        }
+    )
 
 
-def names_only(card: Reply) -> Reply:
-    """The card with only the names of what it takes and gives: units and docs come when the author asks by exact name."""
-    return {
-        key: list(value) if key in port_fields and isinstance(value, dict) else value
-        for key, value in card.items()
-    }
-
-
-def tool_card(card: Card, connected: set[str] | None) -> Reply:
+def tool_card(card: Card, connected: set[str] | None, short: bool = False) -> Reply:
+    takes = tool_inputs(card)
     shown = {
         "tool": card["name"],
         "does": card["description"][:600],
-        "with": ports(tool_inputs(card)),
-        "gives": {"value": "what the tool returns", "images": "the pictures it returns, drawn for the eye"},
+        "node": node_to_copy("tool", card["name"], takes, short),
+        "optional": optional(takes, short),
+        "gives": gives(
+            {
+                "value": {"doc": "what the tool returns"},
+                "images": {"doc": "the pictures it returns, drawn for the eye"},
+            },
+            short,
+        ),
     }
     if card["role"]:
-        shown["role"] = card["role"]
+        shown["same_as_role"] = card["role"]
     if connected is not None and card["name"] not in connected:
         shown["can_run"] = False
         shown["note"] = f"the server {card['server']} is not connected now"
-    return shown
+    return filled(shown)
 
 
 def tests(library: Library, name: str) -> str:
@@ -190,17 +229,19 @@ def can_run_here(needs: set[str], outside: set[str], agents: list[str], here: di
     return found
 
 
-def show_item(library: Library, item: Item, here: Here) -> Reply:
+def show_item(library: Library, item: Item, here: Here, short: bool = False) -> Reply:
+    """The card of one found item. short gives the names of what a role, step or tool takes and gives, and the type and
+    unit of what its node must be given: the rules come when the author asks for the node by its exact name."""
     if item["kind"] in (FoundKind.WORKFLOW, FoundKind.AGENT):
         return entry_card(library, item["row"], here)
     if item["kind"] == FoundKind.ROLE:
         return {
-            **role_card(roles[item["name"]]),
+            **role_card(roles[item["name"]], short),
             **({"can_run": item["name"] in here["roles"]} if here else {}),
         }
     if item["kind"] == FoundKind.STEP:
-        return step_card(item["name"])
-    return tool_card(item["card"], here["tools"] if here else None)
+        return step_card(item["name"], short)
+    return tool_card(item["card"], here["tools"] if here else None, short)
 
 
 def items(library: Library) -> list[Item]:
