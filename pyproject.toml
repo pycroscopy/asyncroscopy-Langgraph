@@ -19,7 +19,7 @@ notebooks = ["ipykernel"]
 workflow-server = "workflow_server.__main__:main"
 
 [tool.hatch.build.targets.wheel]
-packages = ["workflow_server"]
+packages = ["workflow_server", "agent_skills"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

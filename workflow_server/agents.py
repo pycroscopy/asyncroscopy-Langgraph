@@ -255,7 +255,7 @@ def offers(job: "Job", agent: "Agent") -> dict[str, Offer]:
             work = partial(use_tool, job, name)
             offered[safe] = (card["description"][:1000], tool_inputs(card), work)
         else:
-            child = agent.child(name)
+            child = agent.helper(name)
             offered[safe] = (child.spec["description"], child.inputs, partial(job.inside, name, child))
     return offered
 
@@ -327,6 +327,8 @@ def converse(job: "Job", agent: "Agent", inputs: Names) -> Names:
         keep = getattr(job.model, "keep", None)
         if keep:
             keep(name, messages, functions, outcome)
+        if job.remember:
+            job.remember(agent, f"run {job.run_id} | {'/'.join(job.path) or agent.name}", outcome)
 
 
 def agent_functions(agent: "Agent", offered: dict[str, Offer]) -> list[dict[str, Any]]:

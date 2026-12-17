@@ -6,7 +6,7 @@ Each answer is a Reply that a model reads. It has ok, and next says what to do w
 import json
 import re
 from pathlib import Path
-from typing import Any, Iterable
+from typing import TYPE_CHECKING, Any, Iterable
 
 from . import units
 from .graph import SKILL, Agent, Entry, entry, is_agent, node_kinds
@@ -21,11 +21,14 @@ from .walk_workflow import RunRecord, RunStatus, Spec
 from .walk_workflow import edge_condition as condition
 from .walk_workflow import edge_routes as routes
 
+if TYPE_CHECKING:
+    from .skill_source import Skills
+
 manual_name = "write_a_workflow"
 manual = Path(__file__).parent / "guides" / f"{manual_name}.md"
 # The places that find_nodes keeps for each kind, so that one kind cannot fill the whole answer.
 shares = (((FoundKind.WORKFLOW, FoundKind.AGENT), 3), ((FoundKind.ROLE,), 2), ((FoundKind.STEP,), 2))
-parts = ("guide", "spec", "mermaid", "lessons", "runs", "versions")
+parts = ("guide", "spec", "mermaid", "lessons", "runs", "versions", "timeline")
 longest_guide = 6000
 
 after_find = (
@@ -41,6 +44,10 @@ after_save = (
     "It joins the library only when it passes a task's judge without an error on every seed"
 )
 or_use_similar = ". If one of the similar ones already does this task, delete yours and use that one"
+after_skill = (
+    "It is also saved as a .md skill. Each run of it adds a line to its timeline: read them with view_workflow part timeline, "
+    "and patch its skill with a ## Lessons section that says what the failures and successes teach. A changed skill must be proven again"
+)
 
 
 class Action(TextEnum):
@@ -169,7 +176,7 @@ def with_request(card: Reply, item: Item, query: str) -> Reply:
 # ---- view_workflow ----
 
 
-def view(library: Library, name: str, part: str = "") -> Reply:
+def view(library: Library, name: str, part: str = "", skills: "Skills | None" = None) -> Reply:
     """Answer view_workflow: a summary of one workflow or agent, or one part of it."""
     name, part = str(name or "").strip(), str(part or "").strip()
     if name == manual_name:
@@ -183,17 +190,27 @@ def view(library: Library, name: str, part: str = "") -> Reply:
         )
     if not part:
         return summary(library, row)
-    found = view_part(library, row, part)
+    found = view_part(library, row, part, skills)
     if found is None:
         known = [*parts, *(row["spec"].get("nodes") or {})]
         return fail(f"{name} has no part {part!r}", f"use one of: {', '.join(known)}")
     return {"ok": True, "name": name, "version": row["version"], **found}
 
 
-def view_part(library: Library, row: Row, part: str) -> Reply | None:
+def view_part(library: Library, row: Row, part: str, skills: "Skills | None" = None) -> Reply | None:
     name, spec = row["name"], row["spec"]
     if part in (spec.get("nodes") or {}):
         return {"part": part, "node": spec["nodes"][part]}
+    if part == "timeline":
+        if not skills or row["author"] != Author.SKILL:
+            return {
+                "timeline": [],
+                "note": f"{name} is not a .md skill, so it keeps no timeline; see part runs",
+            }
+        try:
+            return {"timeline": skills.timeline(name)}
+        except Exception as problem:  # the skills server is down; the rest of the library still answers
+            return {"timeline": [], "note": f"the skills server did not answer: {problem}"}
     if part == "guide":
         return {"guide": row["guide"]}
     if part == "spec":
@@ -310,8 +327,11 @@ def manage(
     reason: str = "",
     author: Author = Author.AGENT,
     finder: Finder | None = None,
+    skills: "Skills | None" = None,
 ) -> Reply:
-    """Answer draft_workflow: create, patch, delete or check one workflow or agent."""
+    """Answer draft_workflow: create, patch, delete or check one workflow or agent.
+
+    With skills, a new agent, or a change to a .md skill, is written to the skills server as well."""
     action, name = str(action or "").strip().lower(), str(name or "").strip()
     if action not in list(Action):
         return fail(f"there is no action {action!r}", f"use one of: {', '.join(Action)}")
@@ -322,15 +342,21 @@ def manage(
     name = name or str(spec.get("name", ""))
     if name == manual_name:
         return fail(f"{manual_name} is the manual's name", "choose another name")
+    if skills and library.writable:
+        skills.sync(library)  # a person may have changed a skill file since; work on what is on disk
     if action == Action.DELETE:
         return remove(library, name)
     exists = library.latest(name)
-    refused = refuse(library, action, name, spec, guide, bool(exists))
+    refused = refuse(library, action, name, spec, guide, bool(exists)) or refuse_skill(
+        library, action, name, exists, skills
+    )
     if refused:
         return refused
     try:
         workflow = entry(library.merged(name, spec) if exists else {"name": name, **spec}, library)
-        bad = workflow.problems() or (library.breaks(workflow) if exists else [])
+        bad = workflow.problems() or (
+            library.breaks(workflow) if exists and not library.is_shipped(name) else []
+        )
     except (KeyError, TypeError, ValueError) as problem:
         bad = [say(problem)]
     if bad:
@@ -352,19 +378,40 @@ def manage(
             "the patch changes nothing",
             "send the nodes, edges, inputs, outputs or guide that must be different",
         )
+    as_skill = (
+        bool(skills) and isinstance(workflow, Agent) and (not exists or exists["author"] == Author.SKILL)
+    )
+    if as_skill:
+        if not exists and library.is_shipped(name):
+            return fail(f"{name} is the name of a shipped entry", "nothing was saved. Choose another name")
+        if not skills.synced:
+            return fail(
+                "the skills server did not answer, so no skill file can change now",
+                "nothing was saved. Try again when the skills server is back",
+            )
+        try:  # the library keeps the spec as the file gives it back, so the next sync finds them equal
+            spec = skills.save(workflow.spec)["spec"]
+        except Exception as problem:  # the skills server refused it or is down
+            return fail(say(problem), "nothing was saved")
+        spec = replacing(exists["spec"], spec) if exists else spec
+        author = Author.SKILL
     try:
         if exists:
             made = library.patch(name, spec, guide, author, reason)
         else:
-            made = library.create(workflow.spec, guide or "", author, reason)
+            made = library.create(spec if as_skill else workflow.spec, guide or "", author, reason)
     except (KeyError, ValueError) as problem:
         return fail(say(problem), "nothing was saved")
-    return {
-        "ok": True,
-        **made,
-        **notes,
-        "next": after_save + (or_use_similar if notes.get("similar") else ""),
-    }
+    if made.get("kept"):
+        return {
+            "ok": True,
+            **made,
+            **notes,
+            "next": f"saved as {made['name']}; the shipped {made['kept']} is unchanged. "
+            f"Test it with run_workflow and name {made['name']}, and patch {made['name']} from now on",
+        }
+    more = (or_use_similar if notes.get("similar") else "") + (f". {after_skill}" if as_skill else "")
+    return {"ok": True, **made, **notes, "next": after_save + more}
 
 
 def refuse(library: Library, action: str, name: str, spec: Spec, guide: Any, exists: bool) -> Reply | None:
@@ -382,10 +429,70 @@ def refuse(library: Library, action: str, name: str, spec: Spec, guide: Any, exi
         )
     if guide is not None and not isinstance(guide, str):
         return fail("guide must be Markdown text", "nothing was saved. Send guide as text")
+    if guide is not None and len(guide) > 100_000:
+        return fail("the guide may have at most 100000 characters", "nothing was saved. Send a shorter guide")
     if not spec and guide is None:
         return fail(
             "spec is missing",
             f"send the workflow as an object in spec. Call view_workflow with name {manual_name} for the format",
+        )
+    return None
+
+
+def replacing(old: Spec, new: Spec) -> Spec:
+    """The changes that turn old into new. Library.merged keeps what a patch leaves out, so each removal is a None."""
+    merged_keys = (
+        "nodes",
+        "inputs",
+        "outputs",
+        "answer",
+    )  # the keys that Library.merged merges one level down
+    changes: Spec = {key: None for key in old if key not in new}
+    for key, value in new.items():
+        if key in merged_keys and isinstance(value, dict) and isinstance(old.get(key), dict):
+            value = {**{part: None for part in old[key] if part not in value}, **value}
+        changes[key] = value
+    return changes
+
+
+def refuse_skill(
+    library: Library, action: str, name: str, exists: Row | None, skills: "Skills | None"
+) -> Reply | None:
+    """The answer when a change would lose a .md skill file or part of it, or None."""
+    if action == Action.CHECK:
+        return None
+    if exists and exists["author"] == Author.SKILL and not skills:
+        return fail(
+            f"{name} is a .md skill in agent_skills, and the skills server is not connected",
+            "nothing was saved. Start the skills server, or a person edits its file",
+        )
+    broken = getattr(library, "broken_skills", {}).get(name)
+    card = getattr(library, "skill_cards", {}).get(name)
+    if exists and exists["author"] == Author.SKILL and (broken or (card and card["spec"] != exists["spec"])):
+        why = (
+            f"could not be read: {broken}"
+            if broken
+            else "is not valid here; find_nodes says why under skills"
+        )
+        return fail(
+            f"the file of skill {name} was changed by hand and {why}",
+            "nothing was saved, so that edit stays. A person fixes the file",
+        )
+    if exists and exists["author"] == Author.SKILL and skills and skills.synced and not broken and not card:
+        return fail(
+            f"the file of skill {name} was deleted, and a workflow still uses it",
+            "nothing was saved. A person puts the file back, or changes the workflows that use it",
+        )
+    on_disk = broken or card
+    if action == Action.CREATE and on_disk:
+        why = (
+            f"could not be read: {broken}"
+            if broken
+            else "is not valid here yet; find_nodes says why under skills"
+        )
+        return fail(
+            f"there is already a skill file named {name}, which {why}",
+            "nothing was saved. A person fixes that file, or choose another name",
         )
     return None
 
@@ -413,6 +520,14 @@ def draft_notes(library: Library, workflow: Entry, finder: Finder | None) -> Rep
             "If one must come back to its start, also after an error, "
             f'name it in restore, for example "restore": ["{left[0]}"]'
         )
+    if not isinstance(workflow, Agent):  # a note, not a problem: restoring a node's side effect is right
+        changed_by_nodes = {role for child in workflow.children().values() for role in child.leaves()}
+        undone = sorted(changed_by_nodes & set(workflow.spec.get("restore") or []))
+        if undone:
+            notes["restore_undoes"] = (
+                f"restore puts back {', '.join(undone)}, which a workflow node in this draft changes. "
+                f"If that change is the result the user asked for, take {undone[0]} out of restore, or the run ends where it started"
+            )
     if finder:
         kind = FoundKind.AGENT if isinstance(workflow, Agent) else FoundKind.WORKFLOW
         near = [item for item in items(library) if item["kind"] == kind]
@@ -422,6 +537,13 @@ def draft_notes(library: Library, workflow: Entry, finder: Finder | None) -> Rep
 
 
 def remove(library: Library, name: str) -> Reply:
+    row = library.latest(name)
+    if row and library.is_shipped(name):
+        return fail(f"{name} is a shipped workflow, so an agent cannot delete it", "nothing was deleted")
+    if row and row["author"] == Author.SKILL:
+        return fail(
+            f"{name} is a .md skill in agent_skills, so a person deletes its file", "nothing was deleted"
+        )
     try:
         return {
             "ok": True,

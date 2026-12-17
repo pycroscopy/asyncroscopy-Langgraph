@@ -5,6 +5,7 @@ import time
 import uuid
 from concurrent.futures import Future, ThreadPoolExecutor
 from concurrent.futures import TimeoutError as NotYet
+from functools import partial
 from pathlib import Path
 from typing import Annotated, Any, Callable
 
@@ -25,6 +26,7 @@ from .scope import Scope, plain
 from .search import Finder
 from .servers import Connected
 from .settings import Settings
+from .skill_source import open_skills
 from .walk_workflow import Names, RunStatus, TraceEntry
 
 longest_wait = 100.0
@@ -138,6 +140,7 @@ class RunQueue:
         self.library = library
         self.open_scope = open_scope
         self.model = model
+        self.remember: Callable[..., None] | None = None  # hears how each agent in a run ended
         self.worker = ThreadPoolExecutor(1, "microscope")
         self.lock = threading.Lock()
         self.scope: Scope | None = None
@@ -261,6 +264,7 @@ class RunQueue:
                 on_event=live["trace"].append,
                 run_id=live["run_id"],
                 model=self.model,
+                remember=self.remember,
             )
             live.update(record)
             self.library.save_run(record)
@@ -322,7 +326,12 @@ def reply(record: Live, runner: RunQueue | None = None, wait_s: float = 0.0) -> 
     ended = record.get("ended")
     if ended:
         ended.wait(max(0.0, min(float(wait_s), longest_wait)))
-    state, trace = record["status"], list(record.get("trace") or [])
+    state, everything = record["status"], list(record.get("trace") or [])
+    is_restore = lambda entry: entry["node"].rsplit("/", 1)[-1].startswith("restore ")  # noqa: E731
+    trace = [entry for entry in everything if not is_restore(entry)]
+    put_back = [
+        entry["node"].removeprefix("restore ") for entry in everything if entry["node"].startswith("restore ")
+    ]
     going = state == RunStatus.RUNNING and ended and not ended.is_set()
     out = {
         "ok": state in (RunStatus.RUNNING, RunStatus.DONE),
@@ -349,6 +358,11 @@ def reply(record: Live, runner: RunQueue | None = None, wait_s: float = 0.0) -> 
     for key in ("left_changed", "lesson"):
         if record.get(key):
             out[key] = record[key]
+    if put_back:
+        out["put_back"] = (
+            f"{', '.join(put_back)}: restore set these back to their start at the end, so the run left them unchanged. "
+            f'If the user asked to change {put_back[0]}, patch the workflow to take "{put_back[0]}" out of its "restore" list'
+        )
     if state == RunStatus.FAILED:
         out["last_steps"] = [brief_step(entry) for entry in trace[-3:]]
     return {**out, "next": after_run.get(state, "")}
@@ -401,8 +415,17 @@ def make_server(
     model = model or (Model(settings.agent) if settings.agent.model else None)
     runner = RunQueue(library, open_scope or connected, model)
     finder = Finder(library, settings.search)
+    skills = open_skills(settings.skills) if library.writable else None
+    if skills:
+        runner.remember = partial(skills.heard, library)
+
+    def synced() -> list[str]:
+        """Bring in skills changed on disk, and say what could not come in."""
+        return skills.sync(library) if skills else []
+
+    synced()
     server = FastMCP(settings.name, instructions=instructions, middleware=[CallLog(), Lenient()])
-    server.runner = runner
+    server.runner, server.skills = runner, skills
     reads = {"readOnlyHint": True}
 
     @server.tool(output_schema=None, annotations=reads)
@@ -435,14 +458,16 @@ def make_server(
         To build a workflow, call it again with exact names, for example "optics.focus contrast", to get their inputs, units and outputs.
         kind keeps one of: workflow, agent, role, step, tool. An empty query lists all names, with the workflows that can run now first.
         Each workflow card names the servers it needs: "microscope" for its roles, and the server of each tool node."""
+        notes = synced()
         found = authoring.find(library, finder, query, kind, max(1, min(int(limit), 30)), runner.here())
+        found = {**found, "skills": notes} if notes else found
         return {**found, "microscope": runner.problem} if runner.problem else found
 
     @server.tool(output_schema=None, annotations=reads)
     def view_workflow(name: str = "", part: str = "") -> dict:
         """Read one workflow or agent: its guide, inputs, outputs and nodes. part gives one thing only: guide, spec, mermaid, lessons, runs, versions or a node name.
         The name write_a_workflow gives the manual. Read it before you use draft_workflow."""
-        return authoring.view(library, name, part)
+        return authoring.view(library, name, part, skills)
 
     @server.tool(output_schema=None)
     def draft_workflow(
@@ -452,12 +477,13 @@ def make_server(
         spec is one object. A workflow has description, inputs, nodes, edges and outputs. An agent has description, inputs, skill, tools and answer.
         For patch, spec holds only what changes. guide is Markdown for the next user. reason is the user's request, or what a patch fixes.
         Read view_workflow with name write_a_workflow first."""
-        return authoring.manage(library, action, name, spec, guide, reason, finder=finder)
+        return authoring.manage(library, action, name, spec, guide, reason, finder=finder, skills=skills)
 
     @server.tool(output_schema=None)
     def run_workflow(name: str = "", inputs: Object = None, wait_s: float = 30.0) -> dict:
         """Run a workflow on the connected instruments. inputs holds only the values that differ from the defaults.
         It waits up to wait_s seconds (at most 100). If state is still running, call workflow_status with the run_id."""
+        synced()
         started = runner.start(name, inputs)
         return started if "run_id" not in started else reply(started, runner, wait_s)
 
@@ -533,3 +559,5 @@ def serve(library: Library, settings: Settings) -> None:
         )
     finally:
         server.runner.close()
+        if server.skills:
+            server.skills.close()

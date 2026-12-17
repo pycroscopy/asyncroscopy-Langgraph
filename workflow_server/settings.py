@@ -12,18 +12,20 @@ import yaml
 
 name_rule = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
 default_port = 8006
-tops = {"app", "mcp", "library", "log", "microscope", "servers", "agent", "search"}
+tops = {"app", "mcp", "library", "log", "microscope", "servers", "agent", "search", "skills"}
 keys = {
     "mcp": {"name", "http_host", "http_port", "allow_network"},
     "library": {"database"},
     "agent": {"url", "model", "key_env", "max_turns", "timeout_s", "context", "training_data", "workspace"},
     "search": {"url", "model"},
+    "skills": {"url", "folder"},
 }
 text_keys = {
     "mcp": ("name", "http_host"),
     "library": ("database",),
     "agent": ("url", "model", "key_env", "training_data", "workspace"),
     "search": ("url", "model"),
+    "skills": ("url", "folder"),
 }
 server_keys = {"url", "autoscript", "token_env", "device", "enabled", "exclude"}
 
@@ -66,6 +68,14 @@ class SearchSettings:
 
 
 @dataclass(frozen=True)
+class SkillSettings:
+    """Where the agent_skills server is: its address, or a folder of .md skills to serve in this process. Empty for none."""
+
+    url: str = ""
+    folder: str = ""
+
+
+@dataclass(frozen=True)
 class Settings:
     name: str = "workflow_server"
     http_host: str = "127.0.0.1"
@@ -78,6 +88,7 @@ class Settings:
     servers: tuple[ServerSettings, ...] = ()
     agent: AgentSettings = field(default_factory=AgentSettings)
     search: SearchSettings = field(default_factory=SearchSettings)
+    skills: SkillSettings = field(default_factory=SkillSettings)
 
 
 def is_loopback(host: Any) -> bool:
@@ -174,6 +185,7 @@ def from_raw(raw: Any) -> Settings:
     number(agent, "context", int, 2048, 1048576, problems, "agent")
     number(agent, "timeout_s", float, 1, 3600, problems, "agent")
     check_network(mcp, problems)
+    check_skills(given["skills"], problems)
     servers = read_servers(raw.get("servers") or {}, problems)
     microscope = str(raw.get("microscope") or "")
     if microscope and microscope not in [server.name for server in servers]:
@@ -188,6 +200,7 @@ def from_raw(raw: Any) -> Settings:
         servers=tuple(servers),
         agent=AgentSettings(**agent),
         search=SearchSettings(**given["search"]),
+        skills=SkillSettings(**given["skills"]),
         **mcp,
     )
 
@@ -195,6 +208,18 @@ def from_raw(raw: Any) -> Settings:
 def check_text(where: str, value: Any, problems: list[str]) -> None:
     if value is not None and not isinstance(value, str):
         problems.append(f"{where} must be text, not {value!r}")
+
+
+def check_skills(skills: dict[str, Any], problems: list[str]) -> None:
+    if skills.get("url") and skills.get("folder"):
+        problems.append("skills takes url or folder, not both")
+    url = skills.get("url")
+    if (
+        isinstance(url, str)
+        and url
+        and (urlsplit(url).scheme not in ("http", "https") or not urlsplit(url).hostname)
+    ):
+        problems.append(f"skills.url {url!r} is not an http address")
 
 
 def check_network(mcp: dict[str, Any], problems: list[str]) -> None:

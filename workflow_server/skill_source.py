@@ -1,0 +1,147 @@
+"""The link to the agent_skills server: the skills it holds, saving a skill, and adding a run to a skill's timeline."""
+
+import json
+import sys
+import threading
+import time
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+from .call_mcp_server import Link
+from .library import Author
+from .settings import SkillSettings
+
+if TYPE_CHECKING:
+    from .graph import Agent
+    from .library import Drafts, Library
+
+Card = dict[str, Any]
+repository = Path(__file__).parent.parent  # the checkout that holds workflow_server and agent_skills
+
+
+def skill_folder(folder: str) -> Path:
+    """The folder of the .md skills. A relative folder is in the repository, wherever the program was started."""
+    return Path(folder) if Path(folder).is_absolute() else repository / folder
+
+
+class Skills:
+    """The agent_skills server at settings.url, or one serving settings.folder in this process.
+
+    Override line to change what a run writes into a skill's timeline."""
+
+    seconds = 5.0  # the longest wait for the skills server; a hung server must not hold up the library
+    pause = 30.0  # after the server hung, the seconds before it is asked again
+
+    def __init__(self, settings: SkillSettings) -> None:
+        self.settings, self.connected = settings, None
+        self.synced = (
+            False  # whether the last sync read the skills server; no skill file changes until one has
+        )
+        self.failed_at = -self.pause
+
+    @property
+    def link(self) -> Link:
+        """The connection, made when it is first needed and made again after the server went away."""
+        if self.connected is None or not self.connected.alive():
+            self.connected = self.connect()
+        return self.connected
+
+    def connect(self) -> Link:
+        """A new connection. It is made on a side thread, because a Link that fails waits up to 10 s to close."""
+        if self.settings.url:
+            target: Any = self.settings.url
+        else:
+            from agent_skills.server import make_server  # noqa: I001  the skills package stays free of workflow_server
+
+            target = make_server(skill_folder(self.settings.folder))
+        made: dict[str, Any] = {}
+
+        def make() -> None:
+            try:
+                made["link"] = Link(target, timeout=self.seconds)
+            except Exception as problem:
+                made["problem"] = problem
+            if made.get("late") and "link" in made:  # nobody waits for it now
+                made["link"].close()
+
+        maker = threading.Thread(target=make, name="skills link", daemon=True)
+        maker.start()
+        maker.join(3 * self.seconds)  # the connection and the list of tools each wait at most self.seconds
+        made["late"] = maker.is_alive()
+        if "link" in made:
+            return made["link"]
+        raise made.get("problem") or ConnectionError(
+            f"the skills server gave no answer within {self.seconds:g} s"
+        )
+
+    def ask(self, tool: str, **args: Any) -> dict[str, Any]:
+        if time.monotonic() - self.failed_at < self.pause:
+            raise ConnectionError(f"the skills server hung less than {self.pause:.0f} s ago")
+        started = time.monotonic()
+        try:
+            reply = self.link.call(tool, args)
+        except Exception:
+            if (
+                time.monotonic() - started >= self.seconds
+            ):  # it hung; a refusal or a refused connection is quick
+                self.failed_at = time.monotonic()
+            raise
+        if not isinstance(reply, dict) or not reply.get("ok"):
+            problems = reply.get("problems") if isinstance(reply, dict) else [str(reply)]
+            raise ValueError(f"the skills server refused {tool}: {'; '.join(map(str, problems or []))}")
+        return reply
+
+    def cards(self) -> tuple[list[Card], dict[str, str]]:
+        """Each skill's spec, hash, file, number of runs and latest timeline lines; and why each other file cannot be read."""
+        reply = self.ask("list_skills")
+        return reply["skills"], reply.get("broken") or {}
+
+    def timeline(self, name: str) -> list[str]:
+        """Every line of one skill's timeline, oldest first."""
+        return self.ask("list_skills", name=name, lines=0)["skills"][0]["timeline"]
+
+    def save(self, spec: dict[str, Any]) -> Card:
+        return self.ask("save_skill", spec=spec)
+
+    def line(self, outcome: dict[str, Any]) -> tuple[str, str]:
+        """The status and the detail of one run: the answer when there is one, else the error."""
+        detail = (
+            json.dumps(outcome["answer"], ensure_ascii=False)
+            if "answer" in outcome
+            else outcome.get("error", "")
+        )
+        return str(outcome.get("status", "")), str(detail)[:500]
+
+    def record(self, name: str, where: str, outcome: dict[str, Any]) -> None:
+        """Add a run to the timeline of skill name. A failed write is printed and never fails the run."""
+        status, detail = self.line(outcome)
+        try:
+            self.ask("add_outcome", name=name, status=status, detail=detail, where=where)
+        except Exception as problem:  # a timeline line is never worth a failed run
+            print(f"the run of skill {name} was not recorded: {problem}", file=sys.stderr)
+
+    def sync(self, drafts: "Drafts") -> list[str]:
+        """Bring new and changed skills into drafts. Returns why skills were left out, or why none could be read."""
+        try:
+            cards = self.cards()
+        except Exception as problem:  # a skills server that is down must not stop the library
+            self.synced = False
+            return [f"the skills server did not answer: {problem}"]
+        self.synced = True
+        return drafts.add_skills(*cards)
+
+    def heard(self, library: "Library", agent: "Agent", where: str, outcome: dict[str, Any]) -> None:
+        """Record how an agent ended, in the timeline of its skill, when that skill is a .md skill."""
+        skill = agent.parts[-1] if agent.parts else agent
+        row = library.latest(skill.name)
+        if row and row["author"] == Author.SKILL:
+            self.record(skill.name, where, outcome)
+
+    def close(self) -> None:
+        if self.connected:
+            self.connected.close()
+
+
+def open_skills(settings: SkillSettings) -> Skills | None:
+    """The skills server that settings name, or None when they name none. It connects when first used."""
+    return Skills(settings) if settings.url or settings.folder else None

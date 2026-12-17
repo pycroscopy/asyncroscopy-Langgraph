@@ -102,6 +102,26 @@ def test_deleting_a_proven_workflow_in_drafts_only_hides_it_there(drafts):
     assert fresh.own("top")
 
 
+def test_a_library_from_before_proofs_admits_the_shipped_workflows(tmp_path, monkeypatch):
+    shipped = workbench()
+    top = shipped.workflow("tem_autofocus")
+    proofs = tmp_path / "proofs.json"
+    monkeypatch.setattr(library_module, "shipped_proofs", proofs)
+    found = {"workflow": "tem_autofocus", "hash": top.hash(), "verdict": vars(clean())}
+    proofs.write_text(json.dumps({"tem_autofocus": found}))
+    old = Library(tmp_path / "old.db")
+    with old.db:
+        old.db.execute("delete from proofs")
+        old.db.execute("pragma user_version=0")
+    old.close()
+    book = Library(tmp_path / "old.db")
+    assert book.latest("tem_autofocus")
+    book.demote("tem_autofocus")
+    book.close()
+    assert Library(tmp_path / "old.db").latest("tem_autofocus") is None
+    shipped.close()
+
+
 def test_a_new_library_admits_shipped_workflows_whose_proof_still_matches(tmp_path, monkeypatch):
     shipped = workbench()
     top = shipped.workflow("tem_autofocus")
@@ -266,3 +286,26 @@ def test_the_results_say_when_nothing_was_moved():
         for far, run in ((90, still), (200, moved))
     ]
     assert tries[1].rank() > tries[0].rank(), "a draft that does nothing is not the one to improve"
+
+
+def test_a_demotion_holds_when_a_library_with_proofs_is_upgraded(tmp_path, monkeypatch):
+    top = workbench().workflow("tem_autofocus")
+    proofs = tmp_path / "proofs.json"
+    monkeypatch.setattr(library_module, "shipped_proofs", proofs)
+    proofs.write_text(
+        json.dumps(
+            {"tem_autofocus": {"workflow": "tem_autofocus", "hash": top.hash(), "verdict": vars(clean())}}
+        )
+    )
+    library = Library(tmp_path / "old.db")
+    library.demote("tem_autofocus")
+    with library.db:
+        library.db.execute("pragma user_version=0")  # as a library from before the mark was set
+        library.db.execute(
+            "insert into proofs values(?,?,?,?,?,?,?)", ("other", "h", "other", "t", "b", "{}", 0)
+        )
+    assert library.rows("select 1 from proofs") and library.latest("tem_autofocus") is None
+    library.close()
+    again = Library(tmp_path / "old.db")
+    assert again.latest("tem_autofocus") is None
+    again.close()

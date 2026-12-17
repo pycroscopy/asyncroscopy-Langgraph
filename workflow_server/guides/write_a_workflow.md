@@ -145,7 +145,7 @@ An agent is a language model that does one narrow task with its own skill and on
 }
 ```
 
-Use it as {"agent": "focus_judge", "with": {"image": "{shot.image}"}}, then {"from": "judge", "when": "judge.good_enough", "to": "end", "otherwise": "focus", "max_visits": 5}. skill is the know-how, in Markdown. tools may hold roles, connected tools and workflows. model is optional and names another model, such as a fine-tuned one.
+Use it as {"agent": "focus_judge", "with": {"image": "{shot.image}"}}, then {"from": "judge", "when": "judge.good_enough", "to": "end", "otherwise": "focus", "max_visits": 5}. skill is the know-how, in Markdown. tools may hold roles, connected tools, workflows and agents. model can name another model, such as a fine-tuned one.
 
 ## Change a workflow
 

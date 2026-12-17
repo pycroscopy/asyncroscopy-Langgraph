@@ -100,6 +100,23 @@ def proven(library: Library, name: str) -> str:
     )
 
 
+endings = ("answered", "failed", "gave_up", "stopped")  # how an agent run ends, as converse records it
+
+
+def history(found: dict[str, Any]) -> str:
+    """The timeline of a .md skill in one line: how its latest runs ended, and the last failure."""
+    ended = [
+        (next((part for part in line[2:].split(" | ") if part in endings), ""), line)
+        for line in found["timeline"]
+    ]
+    if not ended:
+        return "no runs yet"
+    answered = sum(status == "answered" for status, _ in ended)
+    text = f"answered {answered} of the latest {len(ended)} runs ({found['runs']} in all)"
+    failed = [line for status, line in ended if status not in ("answered", "")]
+    return text + (f"; last failure: {failed[-1][2:300]}" if failed else "")
+
+
 def needed_servers(needs: set[str], outside: set[str]) -> list[str]:
     """The servers a workflow needs connected: "microscope" for its roles, and the server of each tool node."""
     return sorted({tool.split(".", 1)[0] for tool in outside} | ({"microscope"} if needs else set()))
@@ -132,6 +149,9 @@ def entry_card(library: Library, row: Row, here: Here) -> Reply:
         card.update(can_run_here(needs, outside, agents, here))
     if row["author"] != Author.SHIPPED:
         card["note"] = f"written by {row['author']}; {card['tests']}"
+    found = library.history(row["name"])
+    if found:
+        card["history"] = history(found)
     return card
 
 
@@ -162,7 +182,7 @@ def show_item(library: Library, item: Item, here: Here) -> Reply:
 def items(library: Library) -> list[Item]:
     """Everything that find_nodes searches. about and body are the text that is searched."""
     return [
-        *(workflow_item(row) for row in library.all()),
+        *(workflow_item(row, library.history(row["name"])) for row in library.all()),
         *(port_item(FoundKind.ROLE, name, role.doc, role.sets, role.gives) for name, role in roles.items()),
         *(
             port_item(FoundKind.STEP, name, step.doc, step.inputs, step.outputs)
@@ -172,13 +192,17 @@ def items(library: Library) -> list[Item]:
     ]
 
 
-def workflow_item(row: Row) -> Item:
+def workflow_item(row: Row, found: dict[str, Any] | None = None) -> Item:
+    """A workflow or agent to search. A .md skill is also found by the words of its latest runs."""
     spec, agent = row["spec"], is_agent(row["spec"])
+    body = spec.get("skill", "") + "\n" + row["guide"] if agent else row["guide"]
+    if found:
+        body += "\n" + "\n".join(found["timeline"])
     return {
         "kind": FoundKind.AGENT if agent else FoundKind.WORKFLOW,
         "name": row["name"],
         "about": spec["description"],
-        "body": spec.get("skill", "") + "\n" + row["guide"] if agent else row["guide"],
+        "body": body,
         "row": row,
     }
 

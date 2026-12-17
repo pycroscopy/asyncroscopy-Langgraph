@@ -68,6 +68,7 @@ SKILL = "skill"  # an agent node may name another agent whose task it takes on
 taken = {"inputs", "visits", "start", "end", "first", "pi", "true", "false", "none"}
 
 
+Remember = Callable[["Agent", str, Names], None]  # an agent, where it ran, and how it ended
 Memo = dict[tuple[str, bool, tuple[str, ...]], list[str]]  # the problems of each entry already checked
 
 
@@ -117,6 +118,7 @@ class Entry:
 
     keys: frozenset[str] = frozenset()
     word = ""
+    parts: tuple["Entry", ...] = ()  # the agent and the skill that an agent node joins into one
 
     def __init__(
         self, spec: Spec, book: "Book | None" = None, above: tuple[str, ...] = (), memo: Memo | None = None
@@ -171,6 +173,11 @@ class Entry:
         return []
 
     def tree(self) -> Iterator["Entry"]:
+        """This entry and every entry inside it, as the library keeps them: an agent with a skill is the two agents."""
+        if self.parts:
+            for part in self.parts:
+                yield from part.tree()
+            return
         yield self
         for child in self.children().values():
             yield from child.tree()
@@ -260,7 +267,11 @@ class Agent(Entry):
         self.tools: list[str] = self.spec.get("tools") or []
 
     def children(self) -> dict[str, Entry]:
-        return {name: self.child(name) for name in self.tools if name not in roles and "." not in name}
+        return {name: self.helper(name) for name in self.tools if name not in roles and "." not in name}
+
+    def helper(self, name: str) -> Entry:
+        """A workflow or agent that this agent calls as a tool, so it can hand a task to another agent."""
+        return self.child(name, is_agent(self.book.spec(name)))
 
     def taking(self, skill: "Agent") -> "Agent":
         """This agent doing the task of skill: its model and rules, the skill's task, inputs and answer, and both sets of tools."""
@@ -272,8 +283,11 @@ class Agent(Entry):
             "tools": list(dict.fromkeys([*self.tools, *skill.tools])),
             "skill": f"{self.spec['skill']}\n\n# Skill: {skill.name}\n\n{skill.spec['skill']}",
         }
-        spec.update({key: skill.spec[key] for key in ("max_turns", "max_seconds") if key in skill.spec})
-        return Agent(spec, self.book, self.above[:-1], self.memo)
+        taken = ("model", "max_turns", "max_seconds")
+        spec.update({key: skill.spec[key] for key in taken if skill.spec.get(key) is not None})
+        joined = Agent(spec, self.book, self.above[:-1], self.memo)
+        joined.parts = (self, skill)
+        return joined
 
     def leaves(self) -> set[str]:
         used = {name for name in self.own_roles(False) if roles[name].can_act and roles[name].can_read}
@@ -327,8 +341,8 @@ class Agent(Entry):
             known = self.book.tool(name)
             return "" if known else f"there is no role or connected tool {name!r}.{close_to(name, roles)}"
         if name in step_module.steps:
-            return f"{name} is a step, and an agent can only use roles, connected tools and workflows"
-        inner = self.inner_problems(name)
+            return f"{name} is a step, and an agent can only use roles, connected tools, workflows and agents"
+        inner = self.inner_problems(name, is_agent(self.book.spec(name)))
         if not inner:
             return ""
         names_it = inner[0].startswith(("there is no", f"{name} would"))
@@ -618,10 +632,11 @@ class Job(Runner):
         max_seconds: float,
         on_event: Callable[[TraceEntry], None] | None = None,
         model: Any = None,
+        remember: Remember | None = None,
+        run_id: str = "",
     ) -> None:
         super().__init__(scope, max_seconds)
-        self.on_event = on_event
-        self.model = model
+        self.on_event, self.model, self.remember, self.run_id = on_event, model, remember, run_id
 
     def report(self, entry: TraceEntry) -> None:
         event_log.write(Event.NODE, **{key: value for key, value in entry.items() if key != "gave"})
@@ -684,14 +699,17 @@ def run(
     on_event: Callable[[TraceEntry], None] | None = None,
     run_id: str | None = None,
     model: Any = None,
+    remember: Remember | None = None,
 ) -> RunRecord:
+    """Run workflow on scope. remember, when given, hears how each agent in it ended."""
     workflow.check()
     inputs = workflow.check_inputs(inputs)
     problem = why_not(workflow, scope, model)
     if problem:
         raise ScopeError(problem)
-    job = Job(scope, float(max_seconds or workflow.spec.get("max_seconds") or 600), on_event, model)
     run_id = run_id or uuid.uuid4().hex[:12]
+    limit = float(max_seconds or workflow.spec.get("max_seconds") or 600)
+    job = Job(scope, limit, on_event, model, remember, run_id)
     with event_log.during(run_id=run_id) as used:
         record = run_record(job, workflow, inputs, workflow.outside(), run_id, hash=workflow.hash())
         shown = ("workflow", "backend", "status", "error", "seconds", "role_calls", "inputs", "outputs")

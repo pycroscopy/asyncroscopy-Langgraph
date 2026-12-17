@@ -333,6 +333,34 @@ def test_an_agent_can_run_workflows_but_not_itself(library, sweep, scope):
     assert "used by defocus_agent" in authoring.manage(library, "delete", "contrast_sweep")["problems"][0]
 
 
+def test_a_supervisor_works_itself_and_hands_a_task_to_an_agent(library, scope):
+    library.create({**judge, "name": "checker", "inputs": {}})
+    library.create({**judge, "name": "supervisor", "inputs": {}, "tools": ["optics.focus", "checker"]})
+    script = Script(
+        [("set_optics_focus", {"defocus_m": 2e-6}), ("checker", {})],
+        [("read_optics_focus", {}), ("answer", {"good_enough": True})],
+        [("answer", {"good_enough": False, "why": "checked by the helper"})],
+    )
+    record = run(library.workflow("supervisor"), scope, model=script)
+    assert record["status"] == "done", record["error"]
+    assert [tools for _, _, tools in script.heard][:2] == [
+        ["set_optics_focus", "read_optics_focus", "checker", "answer", "give_up"],
+        ["set_optics_focus", "read_optics_focus", "answer", "give_up"],
+    ]
+    helper_said = [m["content"] for m in script.heard[2][1] if m.get("tool") == "checker"]
+    assert '"good_enough": true' in helper_said[0] and scope.state["optics.focus"]["defocus_m"] == 2e-6
+    assert any(entry["node"] == "checker/read_optics_focus" for entry in record["trace"])
+    assert library.workflow("supervisor").agents() == ["checker", "supervisor"]
+    assert "used by supervisor" in authoring.manage(library, "delete", "checker")["problems"][0]
+
+
+def test_an_agent_cannot_hand_a_task_back_to_itself(library):
+    library.create({**judge, "name": "helper", "inputs": {}})
+    library.create({**judge, "name": "boss", "inputs": {}, "tools": ["helper"]})
+    reply = authoring.manage(library, "patch", "helper", {"tools": ["boss"]})
+    assert "run itself" in " ".join(reply["problems"]), reply
+
+
 @pytest.mark.parametrize(
     "change, says",
     [
@@ -543,6 +571,13 @@ def test_an_author_hears_what_stays_changed(library, sweep):
     assert "leaves_changed" not in authoring.manage(
         library, "check", spec["name"], {**spec, "restore": ["optics.focus"]}
     )
+
+
+def test_an_author_hears_when_restore_undoes_a_workflow_nodes_change(library):
+    library.create(chain("lift", {"up": {"act": "stage.move", "with": {"z_m": 1e-6}}}))
+    outer = chain("lift_twice", {"lift": {"workflow": "lift"}}, restore=["stage.move"])
+    assert "stage.move" in authoring.manage(library, "check", outer["name"], outer)["restore_undoes"]
+    assert "restore_undoes" not in authoring.manage(library, "check", outer["name"], {**outer, "restore": []})
 
 
 def test_search_keeps_a_place_for_every_kind(joined, library):
@@ -931,10 +966,35 @@ def test_the_shipped_coordinator_checks_a_defocus(tmp_path):
     made = entry(node, shipped)
     assert made.problems() == [] and made.ports(node["nodes"]["check"])[1]["accepted"]["type"] == "boolean"
     assert (
-        made.agents() == ["coordinator"]
+        made.agents() == ["check_defocus", "coordinator"]
         and "measure_defocus" in made.children()["coordinator+check_defocus"].tools
     )
     shipped.close()
+
+
+def test_a_proven_workflow_keeps_the_skill_chosen_for_its_agent_node():
+    from workflow_server.library import Drafts, Library, Verdict
+
+    library = Library(":memory:", seed=False)
+    drafts = Drafts(library, shipped=True)
+    drafts.create(
+        chain(
+            "checked",
+            {"check": {"agent": "coordinator", "skill": "check_defocus", "with": {"defocus_m": 1e-7}}},
+            {"ok": "{check.accepted}"},
+        ),
+        "",
+        "agent",
+        "",
+    )
+    runs = [
+        {"seed": s, "passed": True, "clean": True, "seconds": 1, "error": "", "measured": {}}
+        for s in (1, 2, 3)
+    ]
+    admitted = library.admit(drafts, "checked", Verdict("t", "b", runs, 1.0, []))
+    assert {"checked", "coordinator", "check_defocus"} <= set(admitted)
+    assert library.latest("coordinator")["spec"] == drafts.latest("coordinator")["spec"]
+    assert library.workflow("checked").check().hash() == drafts.workflow("checked").hash()
 
 
 def test_save_image_writes_a_npy_file_that_loads_back_as_the_same_image(tmp_path):

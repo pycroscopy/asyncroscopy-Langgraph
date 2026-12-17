@@ -5,6 +5,7 @@ import os
 import sqlite3
 import threading
 import time
+import warnings
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
@@ -43,6 +44,7 @@ class Author(TextEnum):
     SHIPPED = "shipped"
     AGENT = "agent"
     PERSON = "person"
+    SKILL = "skill"  # a .md skill from the agent_skills server
 
 
 @dataclass(frozen=True)
@@ -171,10 +173,15 @@ class Library:
     def seed(self) -> None:
         """Admit each shipped workflow whose proof in proofs.json still matches it, with the workflows it uses.
 
-        A version that this library has held before is left alone, so a workflow that lost its proof here, or was deleted, stays out."""
+        A version that this library has held before is left alone, so a workflow that lost its proof here, or was deleted, stays out.
+        A library from before proofs existed holds versions that never had one, so there only a deleted version is left alone."""
         proofs = json.loads(shipped_proofs.read_text(encoding="utf-8")) if shipped_proofs.exists() else {}
         if not proofs:
             return
+        unmarked = self.rows("pragma user_version")[0]["user_version"] < 1  # set below since proofs came in
+        before_proofs = unmarked and not self.rows(
+            "select 1 from proofs limit 1"
+        )  # a demotion here must hold
         source = Drafts(self, shipped=True)
         try:
             for found in proofs.values():
@@ -182,9 +189,11 @@ class Library:
                 if (
                     source.latest(name)
                     and source.workflow(name).hash() == found["hash"]
-                    and not self.held(name, found["hash"])
+                    and not self.held(name, found["hash"], deleted_only=before_proofs)
                 ):
                     self.admit(source, name, Verdict(**found["verdict"]))
+            with self.lock, self.db:
+                self.db.execute("pragma user_version=1")
         finally:
             source.close()
 
@@ -192,8 +201,9 @@ class Library:
         """The SQL test for a version that this library serves: one that a proof names."""
         return f"exists(select 1 from proofs p where p.name={alias}.name and p.hash={alias}.hash)"
 
-    def held(self, name: str, workflow_hash: str) -> bool:
-        return bool(self.rows("select 1 from versions where name=? and hash=?", (name, workflow_hash)))
+    def held(self, name: str, workflow_hash: str, deleted_only: bool = False) -> bool:
+        query = "select 1 from versions where name=? and hash=?" + (" and deleted=1" if deleted_only else "")
+        return bool(self.rows(query, (name, workflow_hash)))
 
     def latest(self, name: str, version: int | None = None) -> Row | None:
         query = f"select * from versions v where name=? and {self.served('v')} " + (
@@ -270,6 +280,10 @@ class Library:
                 [(item, model, text_hash, vector) for item, text_hash, vector in rows],
             )
 
+    def history(self, name: str) -> dict[str, Any] | None:
+        """The runs of a .md skill, from its timeline: how many, and the latest lines. None when name is no skill here."""
+        return None
+
     def must_be_writable(self) -> None:
         if not self.writable:
             raise ValueError(
@@ -327,9 +341,35 @@ class Library:
         text = now["guide"] if guide is None else guide
         if workflow.spec == now["spec"] and text == now["guide"] and not changes:
             raise ValueError("the patch changes nothing")
+        if author != Author.SHIPPED and self.is_shipped(name):
+            return self.fork(workflow, text, author, request)
         for problem in self.breaks(workflow):
             raise ValueError(problem)
         return self._store(workflow, text, author, request)
+
+    def is_shipped(self, name: str) -> bool:
+        """True when name is a workflow that comes with the repository (workflow_server/workflows)."""
+        return name in shipped_specs()
+
+    def free_name(self, name: str) -> str:
+        """The first name_2, name_3, ... that no workflow here has ever used."""
+        used = {row["name"] for row in self.rows("select distinct name from versions")} | {
+            row["name"] for row in self.all()
+        }
+        count = 2
+        while f"{name[:60]}_{count}" in used:
+            count += 1
+        return f"{name[:60]}_{count}"
+
+    def fork(self, workflow: Entry, guide: str, author: Author, request: str) -> dict[str, Any]:
+        """Save a changed shipped workflow under a new name, so that the shipped one stays as the repository has it."""
+        new = self.free_name(workflow.name)
+        made = self._store(entry({**workflow.spec, "name": new}, self).check(), guide, author, request)
+        return {
+            **made,
+            "kept": workflow.name,
+            "note": f"{workflow.name} is a shipped workflow, so it was not changed; this version was saved as {new}. Run {new}",
+        }
 
     def parents(self, name: str) -> list[Row]:
         return [
@@ -500,14 +540,19 @@ class Library:
         return sorted(before - {row["name"] for row in self.all()})
 
     def proof(self, name: str) -> Row | None:
-        """How the version of name that is served here was proven, or None for a draft."""
-        now = self.latest(name)
+        """How the version of name that is served here was proven, or None for a draft.
+
+        The hash is that of the workflow as it would run now, so a changed workflow or skill inside it makes it a draft."""
+        try:
+            now_hash = self.workflow(name).hash() if self.latest(name) else ""
+        except (KeyError, ValueError):  # it uses a workflow that is gone
+            return None
         found = (
             self.home.rows(
                 "select via, task, bench, verdict from proofs where name=? and hash=? order by via=name desc",
-                (name, now["hash"]),
+                (name, now_hash),
             )
-            if now
+            if now_hash
             else []
         )
         if not found:
@@ -592,6 +637,10 @@ class Drafts(Library):
 
     def __init__(self, library: Library, path: str | Path = ":memory:", shipped: bool = False) -> None:
         self.library, self.hidden = library, set[str]()
+        self.skill_cards: dict[
+            str, dict[str, Any]
+        ] = {}  # the latest cards from the agent_skills server, by name
+        self.broken_skills: dict[str, str] = {}  # skill files that could not be read, and why, by name
         super().__init__(path, seed=False)
         self.home = library.home
         if shipped:
@@ -613,9 +662,84 @@ class Drafts(Library):
         specs = shipped_specs()
         book = Shelf({name: spec for name, (spec, _) in specs.items()}, self)
         for name, (spec, guide) in specs.items():
+            mine = self.own(name)
+            if mine and mine["author"] != Author.SHIPPED:
+                # Drafts made before shipped workflows were protected: move the patched version to a name of its own.
+                try:
+                    moved = self.fork(
+                        entry(mine["spec"], self),
+                        mine["guide"],
+                        Author(mine["author"]),
+                        mine["request"] or "",
+                    )
+                    note = f"its patched version is now {moved['name']}"
+                except (KeyError, ValueError) as problem:
+                    note = (
+                        f"its patched version could not be moved ({problem}); it stays in the version history"
+                    )
+                self._store(entry(spec, book).check(), guide, Author.SHIPPED, "")
+                warnings.warn(f"{name} is shipped again as the repository has it; {note}", stacklevel=2)
+                continue
             now = self.library.latest(name)
             if not now or now["spec"] != spec or now["guide"] != guide:
                 self._store(entry(spec, book).check(), guide, Author.SHIPPED, "")
+
+    def add_skills(self, cards: list[dict[str, Any]], broken: dict[str, str] | None = None) -> list[str]:
+        """Make the skill drafts match the files: store each skill whose spec is new here, keeping its guide, and take
+        out each skill whose file is gone. broken holds the files that could not be read; their drafts stay as they were.
+
+        A skill that names another skill may come before it, so the skills are tried again while any more get in.
+        Returns why each skill that stayed out was left out."""
+        self.skill_cards = {str(card["spec"].get("name", "")): card for card in cards}
+        self.broken_skills = dict(broken or {})
+        problems = {name: f"skill {why}" for name, why in self.broken_skills.items()}
+        waiting = {name: card["spec"] for name, card in self.skill_cards.items()}
+        while waiting:
+            before = len(waiting)
+            for name, spec in list(waiting.items()):
+                now = self.latest(name)
+                if self.is_shipped(name):  # a patch of a shipped name forks it, and the fork has no file
+                    problems[name] = f"skill {name} has the name of a shipped entry, so it was left out"
+                    continue
+                if now and now["author"] != Author.SKILL:
+                    problems[name] = (
+                        f"skill {name} has the name of a {now['author']} entry, so it was left out"
+                    )
+                    continue
+                if not now or now["spec"] != spec:
+                    try:
+                        self._store(entry(spec, self).check(), now["guide"] if now else "", Author.SKILL, "")
+                    except (KeyError, TypeError, ValueError) as problem:
+                        problems[name] = f"skill {name}: {problem.args[0] if problem.args else problem}"
+                        continue
+                problems.pop(name, None)
+                del waiting[name]
+            if len(waiting) == before:
+                break
+        on_disk = {*self.skill_cards, *self.broken_skills}
+        gone = [
+            row["name"]
+            for row in super().all()
+            if row["author"] == Author.SKILL and row["name"] not in on_disk
+        ]
+        while gone:  # after the new specs, which may no longer use them; a gone skill another gone skill uses goes next
+            used = []
+            for name in gone:
+                try:
+                    self.delete(name)
+                except ValueError as problem:  # a workflow uses it; it stays until that workflow changes
+                    used.append(name)
+                    problems[name] = f"the file of skill {name} is gone, but {problem}"
+            if len(used) == len(gone):
+                break
+            for name in set(gone) - set(used):
+                problems.pop(name, None)
+            gone = used
+        return [problems[name] for name in sorted(problems)]
+
+    def history(self, name: str) -> dict[str, Any] | None:
+        card = self.skill_cards.get(name)
+        return {"runs": card["runs"], "timeline": card["timeline"]} if card else None
 
     def go_back(self, spec: Spec) -> None:
         """Make spec, an earlier version of a draft, the newest version again."""

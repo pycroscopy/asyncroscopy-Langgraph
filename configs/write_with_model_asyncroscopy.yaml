@@ -7,3 +7,4 @@ servers:
 app: ""
 agent: {model: gemma4:31b, training_data: outputs/training/turns.jsonl}
 search: {model: nomic-embed-text}
+# skills: {folder: agent_skills}  # .md skills served in this process; or {url: "http://127.0.0.1:8018/mcp"} for python -m agent_skills

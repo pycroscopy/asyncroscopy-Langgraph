@@ -94,6 +94,27 @@ def test_a_stop_ends_the_run_and_still_restores(scope, sweep):
     assert [entry["visit"] for entry in record["trace"] if entry["node"] == "shot"] == [1, 2]
 
 
+def test_a_run_says_what_restore_put_back(scope, sweep):
+    from workflow_server.server import reply
+
+    sweep["restore"] = ["optics.focus"]
+    record = Workflow(sweep).run(scope)
+    assert record["trace"][-1]["node"] == "restore optics.focus"
+    assert reply(record)["put_back"].startswith("optics.focus: restore set these back")
+
+
+def test_a_listener_that_prints_each_step_also_hears_the_restore(scope, sweep):
+    sweep["restore"] = ["optics.focus"]
+    heard = []
+    record = run(
+        Workflow(sweep),
+        scope,
+        on_event=lambda entry: heard.append(f"{entry['node']} {entry['visit']} {entry['seconds']}"),
+    )
+    assert record["status"] == "done", record["error"]
+    assert heard[-1] == "restore optics.focus 1 0.0"
+
+
 def test_a_stopped_run_stays_stopped_when_a_setting_cannot_be_put_back(scope, sweep):
     sweep["restore"] = ["optics.focus"]
 

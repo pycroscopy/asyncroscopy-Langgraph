@@ -247,6 +247,7 @@ class Runner:
             return work()
         finally:
             self.scope.restoring = True
+            put_back: list[TraceEntry] = []
             try:
                 for role, value in reversed(list(saved.items())):
                     try:
@@ -255,8 +256,15 @@ class Runner:
                         self.scope.act(role, **{k: v for k, v in value.items() if v is not None})
                     except Exception as problem:
                         self.unrestored.append(f"{role}: {problem}")
+                        continue
+                    # in the trace, so a reader sees that the run's end state is its start for this role
+                    node = "/".join([*self.path, f"restore {role}"])
+                    put_back.append({"node": node, "visit": 1, "given": plain(value), "seconds": 0.0})
             finally:
                 self.scope.restoring = False
+            for entry in put_back:  # after every role is back, so a listener that fails cannot stop one
+                self.trace.append(entry)
+                self.report(entry)
 
     def spec_of(self, one: Any) -> Spec:
         """The JSON of a workflow as this runner holds it."""
