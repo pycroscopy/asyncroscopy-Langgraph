@@ -5,8 +5,9 @@ nanometres, and reads positions back in nanometres. The workflows use metres. Ev
 nowhere else. The exporter copies a task's two conversion functions, and the helpers they use, into its skill
 file, so those functions may use only plain Python.
 
-Positions: the scorer compares returned positions with particle positions in the same frame as
-m.specimen.stage.position, in nm. find_particles returns stage coordinates, so positions are absolute.
+Positions: the scorer grades find_particles in the frame of the TEM camera image that it takes at the start: the
+stage reading plus the position in that image. The STEM scan's middle is 25-55 nm from that image's middle (the beam
+shift), so find_particles runs with frame camera, which gives positions from the camera image's middle.
 """
 
 from dataclasses import dataclass, field
@@ -67,6 +68,7 @@ def find_particles_inputs(params: dict[str, Any]) -> dict[str, Any]:
         "largest_m": size[1] * 1e-9,
         "aspect_low": aspect[0],
         "aspect_high": aspect[1],
+        "frame": "camera",
     }
 
 

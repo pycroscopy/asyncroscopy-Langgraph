@@ -32,6 +32,60 @@
   },
   "workflow": "center_c2_aperture"
  },
+ "find_particles": {
+  "hash": "01a6fe144c24c2aa7da2fd87182374bc5594f4591eaca6ce5f807a2cd720e8dd",
+  "verdict": {
+   "bench": "edmore-twin",
+   "problems": [],
+   "runs": [
+    {
+     "clean": true,
+     "error": "",
+     "measured": {
+      "f1": 0.9182692307692308,
+      "found": 215,
+      "matched": 191,
+      "true": 201
+     },
+     "miss": 0.204,
+     "passed": true,
+     "seconds": 28.6,
+     "seed": 1
+    },
+    {
+     "clean": true,
+     "error": "",
+     "measured": {
+      "f1": 0.9747899159663866,
+      "found": 408,
+      "matched": 406,
+      "true": 425
+     },
+     "miss": 0.063,
+     "passed": true,
+     "seconds": 28.1,
+     "seed": 2
+    },
+    {
+     "clean": true,
+     "error": "",
+     "measured": {
+      "f1": 0.8674698795180722,
+      "found": 217,
+      "matched": 180,
+      "true": 198
+     },
+     "miss": 0.331,
+     "passed": true,
+     "seconds": 28.3,
+     "seed": 3
+    }
+   ],
+   "score": 0.9137055837563451,
+   "task": "find_particles"
+  },
+  "workflow": "find_particles"
+ },
  "raster_count": {
   "hash": "2932664cd7d4c3c72c5be92de59dd793f5f03cce56a266c7c9dc5dc636e96252",
   "verdict": {

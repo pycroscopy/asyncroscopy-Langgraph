@@ -84,6 +84,16 @@
      1.0
     ]
    ]
+  },
+  "frame": {
+   "type": "string",
+   "unit": "",
+   "doc": "scan: positions from the middle of the scan. camera: from the middle of the TEM camera view, which the beam shift puts tens of nanometres away; the workflow then takes a TEM image first",
+   "default": "scan",
+   "choices": [
+    "scan",
+    "camera"
+   ]
   }
  },
  "nodes": {
@@ -109,6 +119,40 @@
   "here": {
    "read": "stage.move"
   },
+  "light": {
+   "read": "optics.intensity"
+  },
+  "focus": {
+   "read": "optics.focus"
+  },
+  "spread": {
+   "workflow": "light_field"
+  },
+  "blur": {
+   "act": "optics.focus",
+   "with": {
+    "defocus_m": "{focus.defocus_m - 4e-6}"
+   }
+  },
+  "view": {
+   "act": "acquire.image",
+   "with": {
+    "size": 512,
+    "exposure_s": 1.0
+   }
+  },
+  "sharp": {
+   "act": "optics.focus",
+   "with": {
+    "defocus_m": "{focus.defocus_m}"
+   }
+  },
+  "dim": {
+   "act": "optics.intensity",
+   "with": {
+    "intensity": "{light.intensity}"
+   }
+  },
   "scan": {
    "act": "acquire.scan",
    "with": {
@@ -129,6 +173,15 @@
     "least_aspect": "{max(1, inputs.aspect_low)}"
    }
   },
+  "frame_of": {
+   "step": "camera_in_scan",
+   "with": {
+    "scan": "{scan.image}",
+    "scan_pixel_m": "{scan.pixel_m}",
+    "camera": "{first(view.image, none)}",
+    "camera_pixel_m": "{first(view.pixel_m, none)}"
+   }
+  },
   "place": {
    "step": "to_stage",
    "with": {
@@ -137,8 +190,8 @@
     ],
     "centres": [
      [
-      "{here.x_m}",
-      "{here.y_m}"
+      "{here.x_m - inputs.turn[0][0] * first(frame_of.x_m, 0) - inputs.turn[0][1] * first(frame_of.y_m, 0)}",
+      "{here.y_m - inputs.turn[1][0] * first(frame_of.x_m, 0) - inputs.turn[1][1] * first(frame_of.y_m, 0)}"
      ]
     ],
     "matrix": "{inputs.turn}"
@@ -186,16 +239,52 @@
    "lit",
    "here"
   ],
+  {
+   "from": "here",
+   "when": "inputs.frame == 'camera'",
+   "to": "light",
+   "otherwise": "scan"
+  },
   [
-   "here",
+   "light",
+   "focus"
+  ],
+  [
+   "focus",
+   "spread"
+  ],
+  [
+   "spread",
+   "blur"
+  ],
+  [
+   "blur",
+   "view"
+  ],
+  [
+   "view",
+   "sharp"
+  ],
+  [
+   "sharp",
+   "dim"
+  ],
+  [
+   "dim",
    "scan"
   ],
   [
    "scan",
    "measure"
   ],
+  {
+   "from": "measure",
+   "when": "inputs.frame == 'camera'",
+   "to": "frame_of",
+   "otherwise": "place"
+  },
   [
-   "measure",
+   "frame_of",
    "place"
   ],
   [
@@ -216,7 +305,9 @@
  },
  "restore": [
   "optics.fov",
-  "beam.blank"
+  "beam.blank",
+  "optics.focus",
+  "optics.intensity"
  ],
  "max_seconds": 600
 }

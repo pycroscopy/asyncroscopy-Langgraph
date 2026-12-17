@@ -6,6 +6,7 @@ To list every particle of a given size and shape in a square around the present 
 - `aspect_low` and `aspect_high` are length over width. Use 1 to 1.6 for compact particles and 3 or more for rods.
 - `half_m` is half the width of the square. `size` must give a pixel of at most `smallest_m` / 2.5; the workflow refuses a coarser one.
 - `turn` comes from calibrate_stage. The default is right when the scan is parallel to the stage axes.
+- `frame` says where positions are measured from. `scan` (the default) uses the middle of the STEM scan. `camera` uses the middle of the TEM camera view, which the beam shift puts 25-55 nm from the scan's middle. Use `camera` when the positions must agree with TEM images. The workflow then spreads the beam with light_field, takes a TEM image 4 micrometres out of focus, sets focus and intensity back, and finds that image in the scan with camera_in_scan. This adds about 10 s.
 
 ## Pitfalls
 - Positions are the stage reading plus the true offset measured in the image. When the stage has a scale error, divide the offset from the start by the `scale` of calibrate_stage before moving to a particle.
@@ -15,6 +16,7 @@ To list every particle of a given size and shape in a square around the present 
 - A rod that points along the beam looks round and is counted as compact.
 - Particles near the size limits can fall on either side; the size error is about 5 percent, and more below 4 pixels.
 - TEM images in focus hide most light particles. That is why this workflow scans with the dark-field detector.
+- With `frame` camera the workflow stops when camera_in_scan cannot find the TEM image in the scan, for example over a hole or a grid bar. Move to an area with particles, or use `frame` scan.
 
 ## Verification
 - `seen` is the number of all particles before the choice by size. It should be well above `count` on a mixed powder.
