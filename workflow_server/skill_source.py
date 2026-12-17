@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     from .library import Drafts, Library
 
 Card = dict[str, Any]
-repository = Path(__file__).parent.parent  # the checkout that holds workflow_server and agent_skills
+repository = Path(__file__).parent.parent
 
 
 def skill_folder(folder: str) -> Path:
@@ -29,15 +29,14 @@ class Skills:
 
     Override line to change what a run writes into a skill's timeline."""
 
-    seconds = 5.0  # the longest wait for the skills server; a hung server must not hold up the library
-    pause = 30.0  # after the server hung, the seconds before it is asked again
+    seconds = 5.0
+    pause = 30.0
 
     def __init__(self, settings: SkillSettings) -> None:
         self.settings, self.connected = settings, None
-        # whether the last sync read the skills server; no skill file changes until one has
         self.synced = False
         self.failed_at = -self.pause
-        self.lock = threading.Lock()  # one connection, however many calls come at once
+        self.lock = threading.Lock()
 
     @property
     def link(self) -> Link:
@@ -54,7 +53,7 @@ class Skills:
     def forget(self, link: Link) -> None:
         """Stop using link and close it on a side thread, because a Link may wait up to 10 s to close."""
         with self.lock:
-            mine = self.connected is link  # two calls that failed together close it once
+            mine = self.connected is link
             if mine:
                 self.connected = None
         if mine:
@@ -75,12 +74,12 @@ class Skills:
                 made["link"] = Link(target, timeout=self.seconds)
             except Exception as problem:
                 made["problem"] = problem
-            if made.get("late") and "link" in made:  # nobody waits for it now
+            if made.get("late") and "link" in made:
                 made["link"].close()
 
         maker = threading.Thread(target=make, name="skills link", daemon=True)
         maker.start()
-        maker.join(3 * self.seconds)  # the connection and the list of tools each wait at most self.seconds
+        maker.join(3 * self.seconds)
         made["late"] = maker.is_alive()
         if "link" in made:
             return made["link"]
@@ -96,10 +95,9 @@ class Skills:
             link = self.link
             reply = link.call(tool, args)
         except Exception as problem:
-            hung = time.monotonic() - started >= self.seconds  # a refusal or a refused connection is quick
+            hung = time.monotonic() - started >= self.seconds
             if hung:
                 self.failed_at = time.monotonic()
-            # Link wraps a failure of the connection itself, so it has a cause; the server's refusal has none
             if link is not None and (hung or problem.__cause__ is not None or not link.thread.is_alive()):
                 self.forget(link)
             raise
@@ -141,7 +139,7 @@ class Skills:
         """Bring new and changed skills into drafts. Returns why skills were left out, or why none could be read."""
         try:
             cards = self.cards()
-        except Exception as problem:  # a skills server that is down must not stop the library
+        except Exception as problem:
             self.synced = False
             return [f"the skills server did not answer: {problem}"]
         self.synced = True

@@ -64,7 +64,7 @@ hints = {
     "library.database": "blank for the default",
     "agent.key_env": "the name of an environment variable, not the key",
 }
-basic = {"agent.model"}  # the settings shown without More settings
+basic = {"agent.model"}
 automatic = "Automatic: the only one connected"
 numbers = {"mcp.http_port", "agent.max_turns", "agent.context", "agent.timeout_s"}
 columns = ["Name", "Address", "State", "Tools", "Microscope roles"]
@@ -297,14 +297,12 @@ class ServerWindow(QMainWindow):
         ]
         if path:
             try:
-                part = Path(path).with_suffix(".part")  # a failed write must not damage the old file
+                part = Path(path).with_suffix(".part")
                 part.write_text(self.text(), encoding="utf-8")
                 os.replace(part, path)
                 self.show_output(f"Saved {path}")
             except OSError as problem:
                 self.show_output(f"Not saved: {problem}")
-
-    # the connected servers: those of the config, and those the running server reports
 
     def servers(self) -> dict:
         servers = self.raw.get("servers")
@@ -491,7 +489,7 @@ class ServerWindow(QMainWindow):
     def send(self, signal: Any, value: Any) -> None:
         try:
             signal.emit(value)
-        except RuntimeError:  # the window is gone
+        except RuntimeError:
             return
 
     def read_output(self, process: subprocess.Popen) -> None:

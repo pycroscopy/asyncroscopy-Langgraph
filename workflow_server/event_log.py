@@ -18,21 +18,19 @@ from .roles import TextEnum
 from .scope import plain
 
 Facts = dict[str, Any]
-longest_value = 2000  # characters of one value in a line
+longest_value = 2000
 
 
 class Event(TextEnum):
-    MODEL = "model"  # one call of a language model or an embedding model
-    TOOL = "tool"  # one call of a tool of this server
-    NODE = "node"  # one node of a run, or one tool call of an agent node
+    MODEL = "model"
+    TOOL = "tool"
+    NODE = "node"
     RUN = "run"
-    CONVERSATION = "conversation"  # a model that writes workflows, from its task to its report
+    CONVERSATION = "conversation"
 
 
 folder: Path | None = None
-# The facts that go into every line written inside a block of during.
 context: ContextVar[Mapping[str, Any]] = ContextVar("context", default=MappingProxyType({}))
-# The counts of every block of during that we are in.
 usages: ContextVar[tuple[Facts, ...]] = ContextVar("usages", default=())
 
 

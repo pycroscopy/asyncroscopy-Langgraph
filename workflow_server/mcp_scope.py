@@ -24,13 +24,12 @@ class Setting:
     """One thing to set and read back: its two tools, and its values in the order the tools take them, each with its usual unit."""
 
     set_tool: str
-    get_tool: str  # get_parameters, when the setting has no tool of its own to read it
+    get_tool: str
     values: dict[str, str]
-    unit_varies: bool = False  # the unit differs between microscopes, so only the server can say what it is
+    unit_varies: bool = False
 
 
 SETTINGS = {
-    # roles
     "optics.focus": Setting("set_defocus", "get_defocus", {"defocus_m": "m"}),
     "optics.fov": Setting("set_fov", "get_fov", {"fov_m": "m"}),
     "optics.image_shift": Setting("set_image_shift", "get_image_shift", {"x_m": "m", "y_m": "m"}),
@@ -42,12 +41,10 @@ SETTINGS = {
     "stage.move": Setting(
         "move_stage", "get_stage", {"x_m": "m", "y_m": "m", "z_m": "m", "a_rad": "deg", "b_rad": "deg"}
     ),
-    # what acquire.scan and acquire.spectrum set first
     "imsize": Setting("set_imsize", "get_imsize", {"size": "px"}),
     "dwell_time": Setting("set_dwell_time", "get_dwell_time", {"dwell_s": "s"}),
     "eds_exposure_time": Setting("set_eds_exposure_time", "get_eds_exposure_time", {"exposure_s": "s"}),
 }
-# The scan, camera and EDS settings can be on a device of their own, beside the microscope.
 SHARED_COMMANDS = {
     "set_imsize",
     "get_imsize",
@@ -58,7 +55,6 @@ SHARED_COMMANDS = {
     "get_eds_exposure_time",
     "set_exposure_time",
 }
-# what acquire.image sets on the camera first; get_parameters reports both under "camera"
 CAMERA_COMMANDS = ("set_imsize", "set_exposure_time")
 OTHER_COMMANDS = {
     "place_beam",
@@ -75,7 +71,6 @@ COMMANDS = (
     | {tool for one in SETTINGS.values() for tool in (one.set_tool, one.get_tool)}
 )
 
-# Each unit as the SI unit of the same quantity, and its size in that SI unit.
 UNITS = {
     "m": ("m", 1.0),
     "mm": ("m", 1e-3),
@@ -113,9 +108,9 @@ class McpScope(Scope):
         self.simulated: bool | None = self.link.about.get("simulated")
         self.acts: dict[str, Callable[..., Values]] = {}
         self.reads: dict[str, Callable[[], Values]] = {}
-        self.missing: dict[str, str] = {}  # each role this server cannot offer, and why
-        self.scan_size = scan_size  # from the config: the size every scan has on a server that cannot set it
-        self.seen_size: int | None = None  # the scan size of a server that neither sets nor reports it
+        self.missing: dict[str, str] = {}
+        self.scan_size = scan_size
+        self.seen_size: int | None = None
         try:
             self.published = self._find_published()
             self.commands = self._find_commands()
@@ -217,9 +212,9 @@ class McpScope(Scope):
 
     def _find_commands(self) -> dict[str, str]:
         """The tool for each command on the microscope, and on the devices beside it, such as the scan."""
-        self.classes: dict[str, str] = {}  # device -> its class, when the server says
-        self.users: dict[str, set[str]] = {}  # device -> the microscopes that use it, when the server says
-        found: dict[str, dict[str, str]] = {}  # command -> device -> tool
+        self.classes: dict[str, str] = {}
+        self.users: dict[str, set[str]] = {}
+        found: dict[str, dict[str, str]] = {}
         for tool in self.offered:
             if self.published.get(tool, {}).get("unsupported"):
                 continue
@@ -230,7 +225,7 @@ class McpScope(Scope):
         for command, tools in found.items():
             if self.device in tools:
                 commands[command] = tools[self.device]
-            elif command in SHARED_COMMANDS:  # the camera can have set_imsize too
+            elif command in SHARED_COMMANDS:
                 beside = self._beside(tools, "scan" if command == "set_imsize" else "")
                 if beside:
                     commands[command] = beside
@@ -295,7 +290,7 @@ class McpScope(Scope):
         for role, setting in SETTINGS.items():
             if role not in roles:
                 continue
-            if role == "stage.move":  # it must read the stage to leave the other axes where they are
+            if role == "stage.move":
                 offered = self._offer(role, ["move_stage", "get_stage"], self._move_stage, uses=[role])
             else:
                 offered = self._offer(role, [setting.set_tool], partial(self._set_role, role), uses=[role])
@@ -308,7 +303,6 @@ class McpScope(Scope):
             self.reads["beam.place"] = lambda: dict(
                 zip(("x", "y"), self.command("get_parameters")["beam_position"])
             )
-        # the twins report beam_blanked, and the Spectra reports beam_blanker
         blanker = next((name for name in ("beam_blanked", "beam_blanker") if name in reported), None)
         if self._offer("beam.blank", ["blank_beam", "unblank_beam"], self._blank_beam) and blanker:
             self.reads["beam.blank"] = lambda: {"blanked": bool(self.command("get_parameters")[blanker])}
@@ -337,7 +331,7 @@ class McpScope(Scope):
                 )
             return
         scan_commands = ["acquire_scanned_image", "set_dwell_time", "get_dwell_time", "set_fov", "get_fov"]
-        if "set_imsize" in self.commands and self._reported_size() is None:  # else it is fixed or reported
+        if "set_imsize" in self.commands and self._reported_size() is None:
             scan_commands.append("get_imsize")
         self._offer("acquire.scan", scan_commands, self._scan, uses=["imsize", "dwell_time", "optics.fov"])
         self._offer(
@@ -380,7 +374,7 @@ class McpScope(Scope):
         """The size in SI units of one unit of each value of a command. Refuses a unit of another quantity."""
         setting, tool = SETTINGS[name], self.commands[command]
         usual = list(setting.values.values())
-        if not any(usual):  # a number without a unit
+        if not any(usual):
             return [1.0] * len(usual)
         told = self._told_units(command)
         if told is None and setting.unit_varies:
@@ -412,7 +406,6 @@ class McpScope(Scope):
 
     def _write_setting(self, name: str, values: list[float]) -> None:
         command = SETTINGS[name].set_tool
-        # a whole number, such as a size in pixels, must stay one
         scaled = [
             value if scale == 1 else value / scale
             for value, scale in zip(values, self._scales(name, command))
@@ -433,7 +426,7 @@ class McpScope(Scope):
             value: one * scale
             for value, one, scale in zip(setting.values, numbers, self._scales(name, setting.get_tool))
         }
-        return {**dict.fromkeys(setting.values), **read}  # an axis this stage does not have is None
+        return {**dict.fromkeys(setting.values), **read}
 
     def _set_and_check(self, name: str, value: float) -> None:
         """Make a setting that has one value and read it back, so that nothing is acquired at another value."""
@@ -495,7 +488,7 @@ class McpScope(Scope):
     def _scan(self, size: int, dwell_s: float, fov_m: float | None, detector: str | None) -> Values:
         size = self._set_scan_size(size)
         self._set_and_check("dwell_time", dwell_s)
-        if "set_scan_region" in self.commands:  # without the tool nothing can have narrowed the region
+        if "set_scan_region" in self.commands:
             self.command("set_scan_region", [0.0, 0.0, 1.0, 1.0], acts=True)
         if fov_m is not None:
             self._set_and_check("optics.fov", fov_m)
@@ -509,7 +502,7 @@ class McpScope(Scope):
             )
         if "pixel_size_m" in facts:
             pixel_m = self._fact(key, facts, "pixel_size_m")
-        else:  # some servers keep only the field, and the scan is square
+        else:
             pixel_m = self._read_setting("optics.fov")["fov_m"] / size
         return {"image": image, "pixel_m": pixel_m, "key": key}
 
@@ -521,11 +514,11 @@ class McpScope(Scope):
         if "set_imsize" in self.commands:
             self._write_setting("imsize", [size])
         reported = self._reported_size() or self.scan_size or self.seen_size
-        if reported is None:  # the first scan shows the size, and _scan refuses it when it is another
+        if reported is None:
             return size
         fixed = round(reported)
         if fixed == self.scan_size and "set_imsize" not in self.commands:
-            return fixed  # the workflow's geometry comes from pixel_m, so it works at this size too
+            return fixed
         if size != fixed and "set_imsize" in self.commands:
             raise ScopeError(
                 f"asked for imsize {size}, but the microscope reports {fixed}; nothing was acquired"
@@ -558,9 +551,7 @@ class McpScope(Scope):
             raise ScopeError(
                 f"asked for {size} x {size} pixels, but {key} has {' x '.join(map(str, image.shape))}"
             )
-        if (
-            "pixel_size_m" not in facts
-        ):  # a ThermoFisher image keeps its metadata under XML leaf names, such as X
+        if "pixel_size_m" not in facts:
             raise ScopeError(
                 f"the camera image {key} does not say its pixel_size_m; its metadata holds {', '.join(sorted(facts))}"
             )
@@ -575,7 +566,6 @@ class McpScope(Scope):
         counts, facts = self.data.read(key)
         return {
             "counts": counts,
-            # the twin's names, then the names in a ThermoFisher spectrum's own metadata, which holds numbers as text
             "channel_ev": self._fact(key, facts, "energy_dispersion_ev", "Dispersion"),
             "offset_ev": self._fact(key, facts, "energy_offset_ev", "OffsetEnergy"),
             "key": key,

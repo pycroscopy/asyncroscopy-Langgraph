@@ -44,7 +44,6 @@ GUIDANCE = {
     ),
 }
 
-# The key of the start value in the scorer's initial state, and the display unit. The limits are proving.limits.
 ALIGN = {
     "tem_autofocus": ("defocus_nm", "nm"),
     "eucentric_height": ("start_um", "um"),
@@ -181,7 +180,7 @@ def evaluate(bench, twin, library, task, name, seeds, previous=None):
     trial.code = text.encode()
     if previous and (task != previous.task or seeds != previous.seeds):
         raise ValueError("Repairs must use the original task and seeds.")
-    if previous and trial.code == previous.code and not previous.passed:  # a recheck of a pass scores again
+    if previous and trial.code == previous.code and not previous.passed:
         trial.problem = "Repair did not change the exported candidate. No new score."
         return trial
     with tempfile.TemporaryDirectory() as tmp:

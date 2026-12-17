@@ -40,7 +40,6 @@ def test_an_agent_cannot_delete_a_shipped_workflow(book):
 
 
 def test_python_can_still_take_a_shipped_workflow_out(book):
-    # The task notebooks do this on a throwaway library, so that the model must write the skill itself.
     def take_out(name):
         for user in book.parents(name):
             take_out(user["name"])
@@ -70,7 +69,6 @@ def test_old_drafts_get_their_shipped_workflow_back(tmp_path):
 
 
 def test_every_shipped_proof_still_matches_its_workflow():
-    # A changed shipped workflow loses its proof and the library stops serving it, until it is proven again.
     import json
 
     source = Drafts(Library(":memory:", seed=False), shipped=True)
@@ -85,7 +83,6 @@ def test_every_shipped_proof_still_matches_its_workflow():
 
 
 def test_the_served_drafts_keep_one_version_of_each_shipped_workflow(tmp_path):
-    # serve keeps its drafts in a file and adds the shipped workflows at every start
     counts = []
     for _ in range(2):
         library = Library(tmp_path / "w.db", seed=False)

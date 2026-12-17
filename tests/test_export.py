@@ -77,9 +77,9 @@ def test_the_checks_catch_forbidden_code() -> None:
 def test_the_committed_skill_files_match_the_source() -> None:
     for task in Task:
         text, _ = assemble(task)
-        assert (Path(__file__).parents[1] / "skills" / f"{task}.py").read_text(
-            encoding="utf-8"
-        ) == text, f"run: workflow_server export skills ({task})"
+        assert (Path(__file__).parents[1] / "skills" / f"{task}.py").read_text(encoding="utf-8") == text, (
+            f"run: workflow_server export skills ({task})"
+        )
 
 
 def test_workflows_with_agents_are_not_exported() -> None:
@@ -91,7 +91,7 @@ def test_workflows_with_agents_are_not_exported() -> None:
 
 def test_the_boundary_converts_nanometres_and_refuses_unknown_parameters() -> None:
     given = find_particles_inputs({"size_nm": [20, 60], "aspect": [1, 2]})
-    assert given.pop("frame") == "camera"  # the scorer grades in the camera frame
+    assert given.pop("frame") == "camera"
     assert given == pytest.approx(
         {"smallest_m": 2e-8, "largest_m": 6e-8, "aspect_low": 1.0, "aspect_high": 2.0}
     )

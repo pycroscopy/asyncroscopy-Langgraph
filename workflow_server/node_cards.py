@@ -11,7 +11,6 @@ from .steps import steps
 from .tools import Card, tool_inputs
 
 Reply = dict[str, Any]
-# the roles, tools, model and fixed scan size that are connected now, or None when nobody has looked
 Here = dict[str, Any] | None
 
 
@@ -115,7 +114,7 @@ def proven(library: Library, name: str) -> str:
     )
 
 
-endings = ("answered", "failed", "gave_up", "stopped")  # how an agent run ends, as converse records it
+endings = ("answered", "failed", "gave_up", "stopped")
 
 
 def history(found: dict[str, Any]) -> str:

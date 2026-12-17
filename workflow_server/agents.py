@@ -32,8 +32,8 @@ rules = (
     "Never invent a value. When the task is done, call the tool answer with the result. If you cannot do the task, call the tool give_up with the reason."
 )
 call_a_tool = "Call a tool. Call answer when the task is done, or give_up when it cannot be done."
-widest = 896  # pixels of a picture for the model
-longest_reply = 8000  # characters of a tool reply for the model
+widest = 896
+longest_reply = 8000
 Message = dict[str, Any]
 Call = dict[str, Any]
 Offer = tuple[str, Rules, Callable[[Names], Names]]
@@ -162,7 +162,6 @@ class Model:
         self, name: str, messages: list[Message], tools: list[dict[str, Any]], job: "Job"
     ) -> tuple[str, list[Call]]:
         limit = min(self.settings.timeout_s, job.left())
-        # The copy of the context carries the run's id and counts into the worker thread.
         future = self.worker.submit(copy_context().run, self.chat, name, messages, tools, limit)
         while True:
             try:
@@ -387,7 +386,6 @@ def take_turn(
             said = f"error: {problem}"
         reply = {"role": "tool", "tool": call["name"], "id": call["id"], "content": said[:longest_reply]}
         messages.append(reply)
-    # The pictures come after every tool reply, because the replies must directly follow the calls.
     for tool, image in pictures:
         messages.append({"role": "user", "content": f"The picture from {tool}.", "images": [picture(image)]})
     return None

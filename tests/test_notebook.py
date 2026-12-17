@@ -58,9 +58,7 @@ def test_notebook_one_repair(monkeypatch, tmp_path, task, capsys):
     monkeypatch.setenv("MLM3_CHALLENGES", str(tmp_path))
     monkeypatch.setenv("TWIN_AUTOSCRIPT", "127.0.0.1:9")
     monkeypatch.setenv("WORKFLOW_SERVER_LIBRARY", str(tmp_path / "library.db"))
-    monkeypatch.setenv(
-        "WORKFLOW_SERVER_FROM_SCRATCH", "1"
-    )  # the model must write it, even where a shipped one is proven
+    monkeypatch.setenv("WORKFLOW_SERVER_FROM_SCRATCH", "1")
     monkeypatch.setattr(sys, "path", sys.path.copy())
     package = ModuleType("mlm3")
     monkeypatch.setitem(sys.modules, "mlm3", package)
@@ -128,7 +126,7 @@ def test_notebook_one_repair(monkeypatch, tmp_path, task, capsys):
     assert {"task", "execution_success", "initial_values", "repair_used", "scientific_reasoning"} <= set(
         saved
     )
-    assert saved["proven"] and saved["admitted"] == ["agent_" + task]  # a verified pass joins the library
+    assert saved["proven"] and saved["admitted"] == ["agent_" + task]
     assert saved["execution_success"] and saved["repair_used"] == (task != "tem_autofocus")
     assert len(candidates) == len(calls) == (1 if task == "tem_autofocus" else 2)
     assert (env["folder"] / "frozen" / f"{task}.py").read_bytes() == candidates[-1]

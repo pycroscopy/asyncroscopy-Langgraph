@@ -94,7 +94,7 @@ def test_a_lost_connection_is_not_alive():
     server = FastMCP("lost")
     link = Link(server, timeout=20)
 
-    async def lost():  # how the client reports a 404, as from another web server on that port
+    async def lost():
         raise MCPError(METHOD_NOT_FOUND, "Not Found")
 
     link.client.list_tools = lost

@@ -491,9 +491,7 @@ def test_the_apps_servers_become_nodes_and_leave_again(analysis, library):
     made.runner.close()
     states = {one["name"]: one["state"] for one in first["servers"]}
     assert states == {"my_maths": "connected", "gone": "failed"} and first["microscope"] is None
-    assert (
-        found["tools"][0]["tool"] == "my_maths.add" and "a" in found["tools"][0]["with"]
-    )  # names only: not asked by name
+    assert found["tools"][0]["tool"] == "my_maths.add" and "a" in found["tools"][0]["with"]
     assert saved["ok"] and ran["outputs"] == {"x": 3.0}, ran
     assert last["servers"] == [] and "no connected server has it" in refused["error"] and not bad["ok"]
 
@@ -778,7 +776,6 @@ def test_an_output_of_the_wrong_type_is_found_before_the_run(library):
     wrong["nodes"]["p"]["with"]["name"] = "{inputs.label}"
     problems = authoring.manage(library, "check", "", wrong)["problems"]
     assert problems == ["node p name must be string, but {inputs.label} gives a list"], problems
-    # a number may become a whole number, any is unknown before the run, and a sum is not one output
     right = chain(
         "right_type",
         {

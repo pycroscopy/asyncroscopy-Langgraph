@@ -12,7 +12,7 @@ from fastmcp.prompts import Prompt
 from .files import Skill, SkillFolder
 
 Reply = dict[str, Any]
-recent = 20  # timeline lines that list_skills shows of each skill
+recent = 20
 
 
 def prompt_text(skill: Skill) -> str:
@@ -60,7 +60,7 @@ def make_server(folder: str | Path, name: str = "agent_skills") -> FastMCP:
             try:
                 publish(one)
                 served.append(one)
-            except Exception as problem:  # one skill that cannot be a prompt stops no other
+            except Exception as problem:
                 broken[one.spec["name"]] = f"{one.path}: it cannot be a prompt: {problem}"
         return served, broken
 

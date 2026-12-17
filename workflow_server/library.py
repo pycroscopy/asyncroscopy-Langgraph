@@ -42,7 +42,7 @@ class Author(TextEnum):
     SHIPPED = "shipped"
     AGENT = "agent"
     PERSON = "person"
-    SKILL = "skill"  # a .md skill from the agent_skills server
+    SKILL = "skill"
 
 
 @dataclass(frozen=True)
@@ -51,7 +51,6 @@ class Verdict:
 
     task: str
     bench: str  # the twin or microscope that judged it, such as edmore-twin
-    # one per seed: seed, passed, clean, seconds, error, and miss and measured when the judge has them
     runs: list[Row] = field(default_factory=list)
     score: float = 0.0
     problems: list[str] = field(default_factory=list)  # why it could not be judged at all
@@ -158,7 +157,7 @@ class Library:
             self.db.execute("pragma journal_mode=wal")
             self.db.executescript(tables)
             known = {row[1] for row in self.db.execute("pragma table_info(runs)")}
-            for column in ("bench", "checked"):  # a library file from before runs kept them
+            for column in ("bench", "checked"):
                 if column not in known:
                     self.db.execute(f"alter table runs add column {column} text default ''")
         if seed:
@@ -179,8 +178,7 @@ class Library:
         proofs = json.loads(shipped_proofs.read_text(encoding="utf-8")) if shipped_proofs.exists() else {}
         if not proofs:
             return
-        unmarked = self.rows("pragma user_version")[0]["user_version"] < 1  # set below since proofs came in
-        # a demotion here must hold
+        unmarked = self.rows("pragma user_version")[0]["user_version"] < 1
         before_proofs = unmarked and not self.rows("select 1 from proofs limit 1")
         source = Drafts(self, shipped=True)
         try:
@@ -243,7 +241,7 @@ class Library:
         )
         done = [r for r in rows if r["status"] == RunStatus.DONE]
         benches: dict[str, dict[str, int]] = {}
-        for row in rows:  # a run from before benches counts under its backend
+        for row in rows:
             one = benches.setdefault(row["bench"] or row["backend"], {"runs": 0, "finished": 0, "checked": 0})
             one["runs"] += 1
             one["finished"] += row["status"] == RunStatus.DONE
@@ -445,7 +443,9 @@ class Library:
             record.get("bench") or "",
         ]
         with self.home.lock, self.home.db:
-            self.home.db.execute(f"insert or replace into runs({columns}) values({','.join('?' * len(values))})", values)
+            self.home.db.execute(
+                f"insert or replace into runs({columns}) values({','.join('?' * len(values))})", values
+            )
 
     def check_run(self, run_id: str, person: str, note: str = "") -> Row:
         """Record that a person checked a finished run and found its result right, where no scorer can, as on a real microscope."""
@@ -566,7 +566,7 @@ class Library:
         The hash is that of the workflow as it would run now, so a changed workflow or skill inside it makes it a draft."""
         try:
             now_hash = self.workflow(name).hash() if self.latest(name) else ""
-        except (KeyError, ValueError):  # it uses a workflow that is gone
+        except (KeyError, ValueError):
             return None
         found = (
             self.home.rows(
@@ -658,10 +658,9 @@ class Drafts(Library):
 
     def __init__(self, library: Library, path: str | Path = ":memory:", shipped: bool = False) -> None:
         self.library, self.hidden = library, set[str]()
-        # the latest cards from the agent_skills server, by name
         self.skill_cards: dict[str, dict[str, Any]] = {}
-        self.broken_skills: dict[str, str] = {}  # skill files that could not be read, and why, by name
-        self.skills_lock = threading.Lock()  # two syncs at once would delete the same drafts
+        self.broken_skills: dict[str, str] = {}
+        self.skills_lock = threading.Lock()
         super().__init__(path, seed=False)
         self.home = library.home
         if shipped:
@@ -686,7 +685,6 @@ class Drafts(Library):
         for name, (spec, guide) in specs.items():
             mine = self.own(name)
             if mine and mine["author"] != Author.SHIPPED:
-                # Drafts made before shipped workflows were protected: move the patched version to a name of its own.
                 try:
                     moved = self.fork(
                         entry(mine["spec"], self),
@@ -702,7 +700,7 @@ class Drafts(Library):
                 self._store(entry(spec, book).check(), guide, Author.SHIPPED, "")
                 warnings.warn(f"{name} is shipped again as the repository has it; {note}", stacklevel=2)
                 continue
-            now = mine or self.library.latest(name)  # a draft kept in a file hides the library's version
+            now = mine or self.library.latest(name)
             if not now or now["spec"] != spec or now["guide"] != guide:
                 self._store(entry(spec, book).check(), guide, Author.SHIPPED, "")
 
@@ -722,7 +720,7 @@ class Drafts(Library):
             before = len(waiting)
             for name, spec in list(waiting.items()):
                 now = self.latest(name)
-                if self.is_shipped(name):  # a patch of a shipped name forks it, and the fork has no file
+                if self.is_shipped(name):
                     problems[name] = f"skill {name} has the name of a shipped entry, so it was left out"
                     continue
                 if now and now["author"] != Author.SKILL:
@@ -746,12 +744,12 @@ class Drafts(Library):
             for row in super().all()
             if row["author"] == Author.SKILL and row["name"] not in on_disk
         ]
-        while gone:  # after the new specs, which may no longer use them; a gone skill another gone skill uses goes next
+        while gone:
             used = []
             for name in gone:
                 try:
                     self.delete(name)
-                except ValueError as problem:  # a workflow uses it; it stays until that workflow changes
+                except ValueError as problem:
                     used.append(name)
                     problems[name] = f"the file of skill {name} is gone, but {problem}"
             if len(used) == len(gone):

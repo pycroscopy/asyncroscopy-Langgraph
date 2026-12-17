@@ -297,7 +297,7 @@ def test_a_demotion_holds_when_a_library_with_proofs_is_upgraded(tmp_path, monke
     library = Library(tmp_path / "old.db")
     library.demote("tem_autofocus")
     with library.db:
-        library.db.execute("pragma user_version=0")  # as a library from before the mark was set
+        library.db.execute("pragma user_version=0")
         library.db.execute(
             "insert into proofs values(?,?,?,?,?,?,?)", ("other", "h", "other", "t", "b", "{}", 0)
         )

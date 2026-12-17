@@ -28,7 +28,17 @@ text_keys = {
     "search": ("url", "model"),
     "skills": ("url", "folder"),
 }
-server_keys = {"url", "autoscript", "token_env", "device", "enabled", "exclude", "scan_size", "bench", "notes"}
+server_keys = {
+    "url",
+    "autoscript",
+    "token_env",
+    "device",
+    "enabled",
+    "exclude",
+    "scan_size",
+    "bench",
+    "notes",
+}
 
 
 @dataclass(frozen=True)
@@ -39,9 +49,9 @@ class ServerSettings:
     token_env: str = ""
     device: str = ""
     exclude: tuple[str, ...] = ()
-    scan_size: int = 0  # the only scan size of a microscope that cannot set it; 0 when it can or is unknown
-    bench: str = ""  # which twin or microscope this is, such as spectra-300; each run keeps it
-    notes: str = ""  # what an author must know about this microscope, such as its backlash; find_nodes shows it
+    scan_size: int = 0
+    bench: str = ""
+    notes: str = ""
 
     def token(self) -> str | None:
         if not self.token_env:
@@ -87,7 +97,7 @@ class Settings:
     database: str = ""
     microscope: str = ""
     app: str = ""
-    log: str = ""  # the folder of the log; empty for the folder logs beside the library file
+    log: str = ""
     servers: tuple[ServerSettings, ...] = ()
     agent: AgentSettings = field(default_factory=AgentSettings)
     search: SearchSettings = field(default_factory=SearchSettings)

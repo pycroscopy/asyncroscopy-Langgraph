@@ -293,8 +293,8 @@ def test_a_branch_that_the_inputs_rule_out_needs_none_of_its_roles():
     }
     assert reachable(spec, {"frame": "scan"}) == {"a", "c"}
     assert reachable(spec, {"frame": "camera"}) == {"a", "b", "c"}
-    assert reachable(spec, {}) == {"a", "b", "c"}  # not given: both ways stay open
-    assert restored(spec, {"frame": "scan"}) == ["optics.fov"]  # no node names fov, so it stays
+    assert reachable(spec, {}) == {"a", "b", "c"}
+    assert restored(spec, {"frame": "scan"}) == ["optics.fov"]
     assert restored(spec, {"frame": "camera"}) == ["optics.focus", "optics.fov"]
 
 

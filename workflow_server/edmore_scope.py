@@ -16,7 +16,6 @@ from .mcp_scope import McpScope
 from .roles import ScopeError
 from .scope import Values
 
-# The tools that make a server EDMORE's, each with the arguments used here.
 EDMORE_TOOLS = {
     "acquire_image": {"size", "exposure_s", "save_tiff"},
     "set_optics": {"intensity", "defocus_nm", "spot_size"},
@@ -29,7 +28,6 @@ EDMORE_TOOLS = {
     "list_magnifications": set(),
     "microscope_status": set(),
 }
-# Each deflector role: the name of the deflector, its unit in EDMORE, the size of that unit in SI, and the role's values.
 DEFLECTORS = {
     "optics.beam_shift": ("beam_shift", "nm", 1e-9, ("x_m", "y_m")),
     "optics.image_shift": ("image_shift", "nm", 1e-9, ("x_m", "y_m")),
@@ -61,7 +59,7 @@ class EdmoreScope(McpScope):
         timeout: float = 60.0,
         scan_size: int | None = None,
     ) -> None:
-        self.last_mode = "tem"  # for a server that does not report its mode
+        self.last_mode = "tem"
         self.folder = tempfile.TemporaryDirectory(prefix="workflow_server_", ignore_cleanup_errors=True)
         super().__init__(link, device, timeout, scan_size)
 

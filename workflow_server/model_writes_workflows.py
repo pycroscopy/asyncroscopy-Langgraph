@@ -55,10 +55,9 @@ class Conversation(TypedDict):
     seconds: float
     calls: list[ToolCall]
     report: str
-    # answered, refused, unreachable or step limit; on step limit report is the model's last words
     stopped: str
     messages: list[Message]
-    usage: dict[str, int]  # model_calls, tokens_read and tokens_written
+    usage: dict[str, int]
 
 
 def tool_schema(tool: Any, objects_as_text: bool = False) -> dict[str, Any]:
@@ -112,8 +111,8 @@ class Author:
         if turns < 1:
             raise ValueError("turns must be at least 1")
         self.model, self.server, self.turns, self.draft_only = model, server, turns, draft_only
-        self.reply_limit = reply_limit  # characters of a tool reply that the model sees
-        self.refusals = refusals  # how often the model server may refuse a turn
+        self.reply_limit = reply_limit
+        self.refusals = refusals
 
     def show(self, line: str) -> None:
         print(line, flush=True)

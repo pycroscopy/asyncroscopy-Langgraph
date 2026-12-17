@@ -27,7 +27,7 @@ def port_in_use(host: str, port: int) -> bool:
 
 def stop_at_end_of_input() -> None:
     """Stop when standard input closes. The system closes it when the program that holds the other end ends, also in a crash."""
-    while os.read(0, 1024):  # sys.stdin would hold a lock that crashes Python when it exits
+    while os.read(0, 1024):
         pass
     interrupt_main()
 
@@ -48,7 +48,6 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, ValueError) as problem:
         print(f"Failed: {problem}", flush=True)
         return 1
-    # Ctrl+Break and SIGTERM must unwind like Ctrl+C, so that a running workflow puts its settings back.
     for name in ("SIGBREAK", "SIGTERM"):
         if hasattr(signal, name):
             signal.signal(getattr(signal, name), signal.default_int_handler)

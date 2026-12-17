@@ -16,14 +16,14 @@ import yaml
 Spec = dict[str, Any]
 MARKER = "<!-- timeline: one line per run, newest last; not part of the skill -->"
 FENCE = "---"
-name_rule = re.compile(r"[a-z][a-z0-9_]*")  # use fullmatch: with $, a name could end in a newline
+name_rule = re.compile(r"[a-z][a-z0-9_]*")
 
 
 @dataclass(frozen=True)
 class Skill:
-    spec: Spec  # an agent spec: the header, and skill for the text above the marker
-    timeline: list[str]  # the lines below the marker, oldest first
-    hash: str  # of the text above the marker
+    spec: Spec
+    timeline: list[str]
+    hash: str
     path: Path
 
 
@@ -33,7 +33,7 @@ class SkillFolder:
     Override parse and render to change the file format, and stamp to change how a timeline line begins."""
 
     marker = MARKER
-    new_in = "shared"  # the subfolder of a skill that is saved for the first time
+    new_in = "shared"
 
     def __init__(self, folder: str | Path) -> None:
         self.folder = Path(folder)
@@ -79,20 +79,19 @@ class SkillFolder:
         return self.scan()[0]
 
     def read(self, path: Path) -> Skill:
-        text = path.read_text(encoding="utf-8-sig")  # an editor may write a byte-order mark
+        text = path.read_text(encoding="utf-8-sig")
         spec, timeline = self.parse(text)
         if spec.get("name") != path.stem:
             raise ValueError(f"{path}: the header must say name: {path.stem}")
         if not isinstance(spec.get("description", ""), str):
             raise ValueError(f"{path}: description must be text; put it in quotes")
-        # rstrip, so the marker a first run adds changes nothing
         above = self.split(text.replace("\r\n", "\n"))[0].rstrip()
         return Skill(spec, timeline, hashlib.sha256(above.encode()).hexdigest(), path)
 
     def split(self, text: str) -> tuple[str, str]:
         """The text above the marker and the text below it. Only the first marker below the header counts."""
         lines = text.split("\n")
-        bare = [line.rstrip() for line in lines]  # a fence is a whole line, never an indented one
+        bare = [line.rstrip() for line in lines]
         if bare[0] != FENCE or FENCE not in bare[1:]:
             raise ValueError(f"a skill file begins with a YAML header between two {FENCE} lines")
         body_at = sum(len(line) + 1 for line in lines[: 2 + bare[1:].index(FENCE)])
@@ -106,7 +105,6 @@ class SkillFolder:
         header = yaml.safe_load("\n".join(lines[1:end])) or {}
         if not isinstance(header, dict) or "skill" in header:
             raise ValueError("the header must be keys and values, and the skill text goes below it")
-        # an empty line says nothing
         header = {key: value for key, value in header.items() if value is not None}
         body = "\n".join(lines[end + 1 :])
         timeline = [line for line in tail.split("\n") if line.startswith("- ")]
@@ -139,7 +137,7 @@ class SkillFolder:
             old = path.read_text(encoding="utf-8-sig").replace("\r\n", "\n") if path.exists() else ""
             try:
                 tail = self.split(old)[1].lstrip("\n") if old else ""
-            except ValueError:  # a broken file: keep its timeline, if it has one
+            except ValueError:
                 tail = old.partition(self.marker)[2].lstrip("\n")
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text + tail, encoding="utf-8", newline="\n")
@@ -158,7 +156,6 @@ class SkillFolder:
         with self.lock:
             text = path.read_text(encoding="utf-8-sig").replace("\r\n", "\n")
             start = "" if text.endswith("\n") else "\n"
-            # a file written by hand: the line must not become part of the skill
             if self.split(text)[0] == text:
                 start += f"\n{self.marker}\n"
             with path.open("a", encoding="utf-8", newline="\n") as file:

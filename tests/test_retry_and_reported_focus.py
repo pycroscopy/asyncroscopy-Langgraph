@@ -9,7 +9,7 @@ from workflow_server.library import Drafts, Library
 
 @pytest.fixture
 def shelf():
-    book = Drafts(Library(":memory:", seed=False), shipped=True)  # the workflows as the repository has them
+    book = Drafts(Library(":memory:", seed=False), shipped=True)
     yield book
     book.close()
 
@@ -17,9 +17,7 @@ def shelf():
 @pytest.mark.parametrize("workflow", ["tem_autofocus", "eucentric_height"])
 def test_each_retry_lowers_the_magnification(shelf, workflow):
     scope = OpticsScope()
-    scope.spots = np.empty(
-        (0, 2)
-    )  # no detail, so every defocus measurement is untrusted and the search retries
+    scope.spots = np.empty((0, 2))
     scope.state["optics.intensity"]["intensity"] = 0.65
     shelf.workflow(workflow).run(scope)
     tries = [

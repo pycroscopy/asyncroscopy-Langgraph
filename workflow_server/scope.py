@@ -31,8 +31,8 @@ class Scope:
     """Validated access to one instrument's roles. Subclasses implement available, _do and _get."""
 
     kind: str = ""
-    bench: str = ""  # which twin or microscope this is, from the config; runs keep it
-    notes: str = ""  # what an author must know about this microscope, from the config
+    bench: str = ""
+    notes: str = ""
     unreadable: frozenset[str] = frozenset()
 
     def __init__(self) -> None:
@@ -40,8 +40,8 @@ class Scope:
         self.lock = threading.RLock()
         self.calls: list[dict[str, Any]] = []
         self.restoring = False
-        self.first_mode = ""  # the mode a run found the microscope in, once the run has changed it
-        self.lights: dict[str, Values] = {}  # the spot size and intensity each mode was left with
+        self.first_mode = ""
+        self.lights: dict[str, Values] = {}
 
     def available(self) -> set[str]:
         raise NotImplementedError
@@ -294,7 +294,6 @@ class DirectScope(Scope):
         if role == "optics.magnification":
             return {"magnification": float(optics.magnification.value.nominal)}
         if role in ("optics.fov", "beam.place"):
-            # STEM-only; a read for restore must not leave a TEM run in STEM
             was = self.mode()
             self.enter("stem")
             try:

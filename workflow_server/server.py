@@ -48,7 +48,7 @@ services = {
 Live = dict[str, Any]
 Reply = authoring.Reply
 acting = {"run_workflow": "high", "stop_workflow": "low"}
-unlogged = {"set_connected_servers"}  # an app may send an address with a password in it
+unlogged = {"set_connected_servers"}
 policy = (
     "Workflows written by agents run on the connected instruments without a separate approval here. An instrument's own server still applies its "
     "approvals and limits to every call. A direct connection refuses anything but a known simulator."
@@ -138,7 +138,7 @@ class RunQueue:
         self.library = library
         self.open_scope = open_scope
         self.model = model
-        self.remember: Callable[..., None] | None = None  # hears how each agent in a run ended
+        self.remember: Callable[..., None] | None = None
         self.worker = ThreadPoolExecutor(1, "microscope")
         self.lock = threading.Lock()
         self.scope: Scope | None = None

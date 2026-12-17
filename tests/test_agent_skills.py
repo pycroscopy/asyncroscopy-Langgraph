@@ -150,8 +150,6 @@ def test_the_skills_server_lists_saves_records_and_serves_prompts(folder):
     assert len(folder.read(folder.paths()["check_focus_drift"]).timeline) == 1
 
 
-# ---- the workflow server with an agent_skills folder ----
-
 from functools import partial  # noqa: E402
 
 from conftest import BenchScope, clean, workbench  # noqa: E402
@@ -278,9 +276,6 @@ def test_a_server_without_skills_is_as_before():
     assert server.skills is None and server.runner.remember is None
 
 
-# ---- what the second rule check found ----
-
-
 def test_a_patch_keeps_a_lesson_that_a_person_added_by_hand(skilled, folder):
     drafts, skills = skilled
     by_hand = drift["skill"] + "\n- Added by a person."
@@ -379,9 +374,6 @@ def test_a_node_runs_its_skill_on_the_model_the_skill_names(skilled, folder):
     )
 
 
-# ---- what the recheck found ----
-
-
 @pytest.mark.parametrize(
     "change, key, expected",
     [
@@ -410,7 +402,7 @@ def test_a_header_that_cannot_be_a_prompt_stops_no_other_skill(folder, header):
     drafts = workbench()
     problems = skills.sync(drafts)
     assert len(problems) == 1 and "odd" in problems[0] and drafts.latest("check_focus_drift")
-    assert make_server(folder.folder)  # it starts
+    assert make_server(folder.folder)
     skills.close()
 
 
@@ -483,9 +475,6 @@ def test_an_empty_model_line_keeps_the_model_of_the_agent(skilled, folder):
     assert "model" not in drafts.workflow("checked").children()["coordinator+check_focus_drift"].spec
 
 
-# ---- skills are an extra: they never reach the challenge submission ----
-
-
 def test_a_workflow_that_uses_a_skill_can_never_be_exported_or_proven_for_a_task(skilled, tmp_path):
     from workflow_server import export
     from workflow_server.proving import prove
@@ -497,7 +486,7 @@ def test_a_workflow_that_uses_a_skill_can_never_be_exported_or_proven_for_a_task
     scored = export.score("tem_autofocus", drafts, "checked", tmp_path)
     assert scored["score"] == 0.0 and "uses the agent" in scored["problems"][0]
 
-    def judge(task, library, name):  # as a judge reads the exported file, without a twin
+    def judge(task, library, name):
         from workflow_server.library import Verdict
 
         found = export.score(task, library, name, tmp_path)
@@ -513,9 +502,6 @@ def test_a_relative_skill_folder_is_in_the_repository():
 
     assert skill_folder("agent_skills") == repository / "agent_skills"
     assert (repository / "agent_skills" / "server.py").exists()
-
-
-# ---- what the third pass found ----
 
 
 @pytest.mark.parametrize(
@@ -535,7 +521,7 @@ def test_a_patch_never_writes_over_a_hand_edit_that_did_not_come_in(skilled, fol
     skills.sync(drafts)
     reply = authoring.manage(drafts, "patch", "check_focus_drift", {"max_turns": 3}, skills=skills)
     assert reply["ok"] == comes_in
-    if comes_in:  # a valid edit comes in, and the patch builds on it
+    if comes_in:
         assert "Now say" in path.read_text(encoding="utf-8-sig")
     else:
         assert "changed by hand" in reply["problems"][0] and path.read_text(encoding="utf-8") == edited
@@ -563,7 +549,7 @@ def test_a_skills_server_that_hung_is_not_asked_again_at_once():
     import socket
     import time
 
-    with socket.socket() as hung:  # accepts connections and never answers
+    with socket.socket() as hung:
         hung.bind(("127.0.0.1", 0))
         hung.listen()
         skills = Skills(SkillSettings(url=f"http://127.0.0.1:{hung.getsockname()[1]}/mcp"))
@@ -624,9 +610,6 @@ def test_an_empty_model_line_gives_one_hash(skilled, folder):
     assert skills.sync(drafts) == [] and drafts.latest("check_focus_drift")["version"] == version
 
 
-# ---- what the fifth pass found ----
-
-
 def mcp_threads() -> int:
     import threading
 
@@ -672,7 +655,7 @@ def test_a_lost_connection_is_closed_and_made_again(folder):
     with pytest.raises(ScopeError):
         skills.cards()
     assert skills.cards()[0] and skills.link is not lost
-    for _ in range(50):  # it closes on a side thread
+    for _ in range(50):
         if not lost.thread.is_alive():
             break
         time.sleep(0.1)

@@ -19,7 +19,6 @@ class Judge(Protocol):
         ...
 
 
-# What the scorer of challenge 3.13 measures for each task, and the largest error that passes.
 limits = {
     Task.TEM_AUTOFOCUS: ("defocus_nm", 50),
     Task.EUCENTRIC_HEIGHT: ("end_um", 0.5),
@@ -92,7 +91,7 @@ def improve(task: Task, drafts: Drafts, name: str) -> str:
         try:
             drafts.go_back(tries[best][0])
             break
-        except (KeyError, ValueError):  # it used a draft that is gone
+        except (KeyError, ValueError):
             continue
     else:
         return ""

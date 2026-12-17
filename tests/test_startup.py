@@ -127,9 +127,7 @@ def test_a_vanished_parent_stops_the_server(tmp_path, port):
     )
     read_until_ready(parent)
     parent.kill()
-    parent.communicate(
-        timeout=30
-    )  # ends only when the server has ended too, because it holds the same output
+    parent.communicate(timeout=30)
     wait_closed(port)
 
 

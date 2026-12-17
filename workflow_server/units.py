@@ -35,10 +35,10 @@ KNOWN = SIZES + BOX
 @dataclass
 class Length:
     value: float
-    scale: float | None  # metres per unit; None while no unit is written or shared
+    scale: float | None
     start: int
     end: int
-    label: str = ""  # x, y, width or height, when the request says so
+    label: str = ""
 
     @property
     def metres(self) -> float | None:
@@ -69,7 +69,6 @@ def lengths(text: str) -> list[Length]:
     for before, here in zip([None, *found], found):
         lead, tail = text[: here.start], text[here.end :]
         axis = re.search(r"\b([xy])\s*[=:]?\s*$", lead, re.I)
-        # in "3 um x 1 um" the x means times
         if axis and not (before and not lead[before.end : axis.start()].strip()):
             here.label = axis.group(1).lower()
         elif re.match(r"\s*(?:wide|in width)", tail, re.I) or re.search(r"width\s*(?:of)?\s*$", lead, re.I):
@@ -78,7 +77,7 @@ def lengths(text: str) -> list[Length]:
             r"height\s*(?:of)?\s*$", lead, re.I
         ):
             here.label = "height"
-    for first, second in zip(found, found[1:]):  # "(5 um, -2 um)" is a stage point
+    for first, second in zip(found, found[1:]):
         if (
             not (first.label or second.label)
             and re.search(r"\(\s*$", text[: first.start])

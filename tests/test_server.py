@@ -15,7 +15,7 @@ from workflow_server import server as serving
 from workflow_server.library import Drafts, Library
 from workflow_server.settings import from_raw
 
-with socket.create_server(("127.0.0.1", 0)) as free:  # two test runs at once must not share a port
+with socket.create_server(("127.0.0.1", 0)) as free:
     port = free.getsockname()[1]
 quiet = from_raw({"search": {"url": "http://127.0.0.1:9", "model": "none"}})
 address = f"http://127.0.0.1:{port}/mcp"

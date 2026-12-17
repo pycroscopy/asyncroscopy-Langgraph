@@ -27,7 +27,6 @@ if TYPE_CHECKING:
 manual_name = "write_a_workflow"
 manual = Path(__file__).parent / "guides" / f"{manual_name}.md"
 manual_marker = "<!-- The parts below are read one at a time. -->"
-# The places that find_nodes keeps for each kind, so that one kind cannot fill the whole answer.
 shares = (((FoundKind.WORKFLOW, FoundKind.AGENT), 3), ((FoundKind.ROLE,), 2), ((FoundKind.STEP,), 2))
 parts = ("guide", "spec", "mermaid", "lessons", "runs", "versions", "timeline")
 longest_guide = 6000
@@ -218,7 +217,7 @@ def view_part(library: Library, row: Row, part: str, skills: "Skills | None" = N
             }
         try:
             return {"timeline": skills.timeline(name)}
-        except Exception as problem:  # the skills server is down; the rest of the library still answers
+        except Exception as problem:
             return {"timeline": [], "note": f"the skills server did not answer: {problem}"}
     if part == "guide":
         return {"guide": row["guide"]}
@@ -235,7 +234,7 @@ def view_part(library: Library, row: Row, part: str, skills: "Skills | None" = N
     if part == "mermaid" and not is_agent(spec):
         try:
             return {"mermaid": entry(spec, library).mermaid()}
-        except (KeyError, ValueError):  # it uses a workflow that is gone
+        except (KeyError, ValueError):
             return None
     return None
 
@@ -349,7 +348,7 @@ def manage(
     if name == manual_name:
         return fail(f"{manual_name} is the manual's name", "choose another name")
     if skills and library.writable:
-        skills.sync(library)  # a person may have changed a skill file since; work on what is on disk
+        skills.sync(library)
     if not name and action in (Action.PATCH, Action.DELETE):
         return fail(
             f"name is missing: give name, the workflow to {action}",
@@ -400,9 +399,9 @@ def manage(
                 "the skills server did not answer, so no skill file can change now",
                 "nothing was saved. Try again when the skills server is back",
             )
-        try:  # the library keeps the spec as the file gives it back, so the next sync finds them equal
+        try:
             spec = skills.save(workflow.spec)["spec"]
-        except Exception as problem:  # the skills server refused it or is down
+        except Exception as problem:
             return fail(say(problem), "nothing was saved")
         spec = replacing(exists["spec"], spec) if exists else spec
         author = Author.SKILL
@@ -452,7 +451,6 @@ def refuse(library: Library, action: str, name: str, spec: Spec, guide: Any, exi
 
 def replacing(old: Spec, new: Spec) -> Spec:
     """The changes that turn old into new. Library.merged keeps what a patch leaves out, so each removal is a None."""
-    # the keys that Library.merged merges one level down
     merged_keys = ("nodes", "inputs", "outputs", "answer")
     changes: Spec = {key: None for key in old if key not in new}
     for key, value in new.items():
@@ -527,7 +525,7 @@ def draft_notes(library: Library, workflow: Entry, finder: Finder | None) -> Rep
             "If one must come back to its start, also after an error, "
             f'name it in restore, for example "restore": ["{left[0]}"]'
         )
-    if not isinstance(workflow, Agent):  # a note, not a problem: restoring a node's side effect is right
+    if not isinstance(workflow, Agent):
         changed_by_nodes = {role for child in workflow.children().values() for role in child.leaves()}
         undone = sorted(changed_by_nodes & set(workflow.spec.get("restore") or []))
         if undone:

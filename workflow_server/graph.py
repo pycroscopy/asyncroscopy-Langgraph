@@ -71,8 +71,8 @@ SKILL = "skill"  # an agent node may name another agent whose task it takes on
 taken = {"inputs", "visits", "start", "end", "first", "pi", "true", "false", "none"}
 
 
-Remember = Callable[["Agent", str, Names], None]  # an agent, where it ran, and how it ended
-Memo = dict[tuple[str, bool, tuple[str, ...]], list[str]]  # the problems of each entry already checked
+Remember = Callable[["Agent", str, Names], None]
+Memo = dict[tuple[str, bool, tuple[str, ...]], list[str]]
 
 
 def merge(old: dict[str, Any] | None, new: dict[str, Any] | None) -> dict[str, Any]:
@@ -121,7 +121,7 @@ class Entry:
 
     keys: frozenset[str] = frozenset()
     word = ""
-    parts: tuple["Entry", ...] = ()  # the agent and the skill that an agent node joins into one
+    parts: tuple["Entry", ...] = ()
 
     def __init__(
         self, spec: Spec, book: "Book | None" = None, above: tuple[str, ...] = (), memo: Memo | None = None
@@ -452,7 +452,7 @@ class Workflow(Entry):
         bad += node_problems + self._restore_problems() + edge_problems(self.edges, self.nodes)
         try:
             links = list(arrows(self.edges))
-        except Exception:  # the edges do not have the right shape, which is already in bad
+        except Exception:
             return bad
         self.sound = sound
         for name, node in sound.items():

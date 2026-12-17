@@ -66,7 +66,7 @@ class Desk:
     args: argparse.Namespace
     settings: Settings
     library: Library
-    drafts: Drafts  # the proven workflows and those in the repository, to run, export and prove
+    drafts: Drafts
 
 
 def list_workflows(desk: Desk) -> int:
@@ -97,7 +97,6 @@ def show_reply(reply: authoring.Reply) -> int:
 
 def serve_agents(desk: Desk) -> int:
     port = desk.args.port or desk.settings.http_port
-    # the shipped workflows that are not proven yet are served too, as drafts, so agents find them
     server.serve(Drafts.beside(desk.library, shipped=True), replace(desk.settings, http_port=port))
     return 0
 
@@ -226,7 +225,7 @@ def prove_workflow(desk: Desk) -> int:
         spec = json.loads(file.read_text(encoding="utf-8"))
         name = spec["name"]
         if drafts.latest(name):
-            drafts.delete(name)  # only from these drafts; the library keeps its own until the file is proven
+            drafts.delete(name)
         drafts.create(spec, guide.read_text(encoding="utf-8") if guide.exists() else "", Author.PERSON)
     outcome = prove(
         Task(args.task), drafts, name, scorer_judge(args.challenges, args.port, args.seeds, args.bench)

@@ -190,7 +190,13 @@ def grid(x_m: float, y_m: float, width_m: float, height_m: float, fov_m: float, 
     "Contrast and brightness of an image. Thin specimens show the least contrast in focus.",
     {
         "image": image(counts=True),
-        "border": number("", "part of the image width to ignore at each side, from 0 to 0.45, not pixels: 0.1 is 10 percent", default=0.125, min=0, max=0.45),
+        "border": number(
+            "",
+            "part of the image width to ignore at each side, from 0 to 0.45, not pixels: 0.1 is 10 percent",
+            default=0.125,
+            min=0,
+            max=0.45,
+        ),
     },
     {
         "contrast": number("", "standard deviation divided by mean"),
@@ -271,7 +277,7 @@ def correlation(a: np.ndarray, b: np.ndarray, reversed: bool) -> np.ndarray:
         a, b = (ndimage.gaussian_filter(flat(v, min(v.shape) / 8), 1.0) for v in (a, b))
     fa, fb = (np.fft.rfft2((v - v.mean()) * window) for v in (a, b))
     cross = fb * np.conj(fa)
-    if not reversed:  # weaken the strong frequencies, so that fine detail counts too
+    if not reversed:
         cross = cross / np.maximum(np.abs(cross), 1e-12) ** 0.5
     return np.fft.fftshift(np.fft.irfft2(cross, s=a.shape))
 
@@ -389,12 +395,11 @@ def camera_in_scan(
     reach_m: float = 2e-7,
     trust: float = 7.0,
 ) -> Outputs:
-    # both at the camera's pixel size, particles bright: bright in the dark-field scan, dark in the camera image
     seen = transform.rescale(pixels(scan), scan_pixel_m / camera_pixel_m, anti_aliasing=True)
     seen = ndimage.gaussian_filter(np.log1p(np.maximum(seen - np.median(seen), 0)), 1.0)
     shot = pixels(camera)
     shot = -ndimage.gaussian_filter(flat(shot, min(shot.shape) / 16), 1.0)
-    half = int(0.49 * min(shot.shape))  # a circle this wide stays inside the image at any turn
+    half = int(0.49 * min(shot.shape))
     reach = max(2, math.ceil(reach_m / camera_pixel_m))
     middle = ((seen.shape[0] - 1) / 2, (seen.shape[1] - 1) / 2)
     top, left = round(middle[0] - half - reach), round(middle[1] - half - reach)
@@ -413,7 +418,6 @@ def camera_in_scan(
         inside = (rows - size + 0.5) ** 2 + (columns - size + 0.5) ** 2 <= size * size
         return feature.match_template(where, np.where(inside, part, part[inside].mean()))
 
-    # every 3 degrees at half the resolution, then a quarter degree around the best
     small, small_area = shot[::2, ::2], ndimage.zoom(area, 0.5, order=1)
     tops = {angle: float(match(angle, small, small_area, half // 2).max()) for angle in range(0, 360, 3)}
     rough = max(tops, key=lambda angle: tops[angle])
@@ -451,7 +455,13 @@ def camera_in_scan(
     "Tell whether the beam lights the whole image evenly.",
     {
         "image": image(counts=True),
-        "border": number("", "part of the image width to ignore at each side, from 0 to 0.45, not pixels: 0.1 is 10 percent", default=0.0, min=0, max=0.45),
+        "border": number(
+            "",
+            "part of the image width to ignore at each side, from 0 to 0.45, not pixels: 0.1 is 10 percent",
+            default=0.0,
+            min=0,
+            max=0.45,
+        ),
     },
     {
         "lit": {
@@ -728,9 +738,14 @@ def keep(found: list[dict], ranges: dict[str, list[float]]) -> Outputs:
         "width_m": number("m", "width of the square", min=1e-12),
     },
     {
-        "x_m": number("m", "distance of the centre right of the image middle, not a stage position: add it to the stage x to centre the square"),
+        "x_m": number(
+            "m",
+            "distance of the centre right of the image middle, not a stage position: add it to the stage x to centre the square",
+        ),
         "y_m": number("m", "distance of the centre above the image middle, not a stage position"),
-        "x": number("", "centre, 0 left to 1 right: give x and y to beam.place to park the beam on the square"),
+        "x": number(
+            "", "centre, 0 left to 1 right: give x and y to beam.place to park the beam on the square"
+        ),
         "y": number("", "centre, 0 top to 1 bottom"),
         "mean": number("counts", "mean inside the square"),
     },
@@ -1005,7 +1020,7 @@ def place_tile(
     if not places:
         return {"x_m": float(x_m), "y_m": float(y_m), "quality": 1.0}
     height, width = b.shape
-    near = []  # the tiles that may share something with this one: how much, which, and its expected offset
+    near = []
     for i, place in enumerate(places):
         x, y = np.linalg.solve(turn, guess - [place["x_m"], place["y_m"]]) / pixel_m
         shared = max(0.0, 1 - abs(x) / width) * max(0.0, 1 - abs(y) / height)

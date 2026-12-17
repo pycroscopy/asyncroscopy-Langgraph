@@ -180,7 +180,7 @@ class FakeMicroscope:
                     image[r0:r1, c0:c1], (rows[r0:r1] - r) ** 2 + (cols[:, c0:c1] - c) ** 2 <= radius**2
                 )
         image = ndimage.gaussian_filter(image, max(blur_m / pixel_m, 0.3))
-        signal = level * ((1 - 0.3 * image) if dark else (0.05 + image))  # a thin particle in bright field
+        signal = level * ((1 - 0.3 * image) if dark else (0.05 + image))
         return self.rng.poisson(np.maximum(signal, 0)).astype(np.uint16)
 
     def camera(self, camera: CameraType, size: int, exposure: float) -> Frame:

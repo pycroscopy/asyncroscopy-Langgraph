@@ -47,7 +47,7 @@ class RunRecord(TypedDict, total=False):
     workflow: str
     hash: str
     backend: str
-    bench: str  # which twin or microscope it ran on
+    bench: str
     inputs: Names
     status: RunStatus
     outputs: Names
@@ -89,7 +89,7 @@ def ways(edge: Edge, inputs: Names) -> list[str]:
         return [edge["to"]]
     try:
         chosen = evaluate(edge_condition(edge), {"inputs": inputs})
-    except Exception:  # it reads an output or an input that is not given yet
+    except Exception:
         return [to for to in (edge["to"], edge["otherwise"]) if to]
     return [to for to in [edge["to"] if chosen else edge["otherwise"]] if to]
 
@@ -288,7 +288,7 @@ class Runner:
         for role in restored(spec, inputs):
             saved[role] = self.scope.read(role)
             if role == "optics.intensity":
-                mode = self.scope.mode()  # TEM and STEM each have their own intensity
+                mode = self.scope.mode()
         try:
             return work()
         finally:
@@ -303,12 +303,11 @@ class Runner:
                     except Exception as problem:
                         self.unrestored.append(f"{role}: {problem}")
                         continue
-                    # in the trace, so a reader sees that the run's end state is its start for this role
                     node = "/".join([*self.path, f"restore {role}"])
                     put_back.append({"node": node, "visit": 1, "given": plain(value), "seconds": 0.0})
             finally:
                 self.scope.restoring = False
-            for entry in put_back:  # after every role is back, so a listener that fails cannot stop one
+            for entry in put_back:
                 self.trace.append(entry)
                 self.report(entry)
 

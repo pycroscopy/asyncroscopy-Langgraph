@@ -48,7 +48,7 @@ class Server:
     link: Link | None = None
     scope: Scope | None = None
     tools: dict[str, Card] = field(default_factory=dict)
-    instrument: bool = False  # it has microscope tools, but cannot be used as the microscope
+    instrument: bool = False
 
     @property
     def address(self) -> str:

@@ -394,7 +394,7 @@ def edmore():
 
     @server.tool
     def stem_mode(stem: bool = True, scan_field_nm: float = None):
-        if stem != state.get("stem", False):  # as in EDMORE, only a change of mode changes the light
+        if stem != state.get("stem", False):
             state.update(spot_size=7, intensity=0.479)
         state.update(stem=stem, field=scan_field_nm)
 
@@ -781,7 +781,7 @@ def test_the_spectra_scans_at_its_own_size(reach):
 def test_the_spectra_scans_at_the_size_in_the_config(reach):
     server = spectra()
     scope = reach(server, scan_size=64)
-    scanned = scope.act("acquire.scan", size=2048)  # a workflow's default, such as map_region's
+    scanned = scope.act("acquire.scan", size=2048)
     assert scanned["image"].shape == (64, 64) and scanned["pixel_m"] == 2e-9
     assert server.state["did"].count("scan") == 1
     assert scope.info()["scan_size"] == 64
@@ -818,7 +818,7 @@ def test_the_scan_size_is_set_on_the_scan_and_not_on_the_camera(reach, obeys):
     scope = reach(server)
     assert scope.act("acquire.scan", size=64)["image"].shape == (64, 64)
     with pytest.raises(ScopeError, match="has 64 x 64" if obeys else "the microscope reports 64; nothing"):
-        scope.act("acquire.scan", size=128)  # this fake always draws 64 x 64
+        scope.act("acquire.scan", size=128)
     assert sizes == {"scan": 128 if obeys else 64, "camera": 1024}
 
 
@@ -832,7 +832,7 @@ def test_a_scan_of_fixed_size_is_offered_at_that_size_only(reach, monkeypatch):
     server = asyncroscopy(fixed_size=True)
     server.state["imsize"] = 64
 
-    def fetch(data, path, kind):  # this server keeps no pixel size with the counts
+    def fetch(data, path, kind):
         if path.startswith("array/full"):
             return counts.tobytes()
         return json.dumps(
@@ -940,7 +940,7 @@ def test_a_camera_image_is_taken_at_the_size_and_exposure_read_back(reach):
     got = scope.act("acquire.image", size=64, exposure_s=0.5)
     assert np.array_equal(got["image"], counts) and got["pixel_m"] == pytest.approx(2e-9)
     assert server.state["did"] == ["imsize", "exposure_time", "photo"]
-    server.state["stuck"] = True  # a camera that keeps its old size
+    server.state["stuck"] = True
     with pytest.raises(ScopeError, match="nothing was acquired"):
         scope.act("acquire.image", size=128, exposure_s=0.5)
     assert server.state["did"].count("photo") == 1

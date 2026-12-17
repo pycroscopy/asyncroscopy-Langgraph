@@ -194,7 +194,7 @@ class Link:
             listing = asyncio.run_coroutine_threadsafe(self.client.list_tools(), self.loop).result(5)
         except Exception:
             return False
-        return {tool.name: tool for tool in listing} == self.offered  # a changed tool means a restarted server
+        return {tool.name: tool for tool in listing} == self.offered
 
     def close(self) -> None:
         if self.thread.is_alive():

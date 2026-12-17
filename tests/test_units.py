@@ -70,10 +70,10 @@ def test_fit_needs_every_length_used():
         "y_m": {"unit": "m", "default": 0},
     }
     assert fit(four, box) == pytest.approx({"x_m": 5e-6, "y_m": -2e-6, "width_m": 3e-6, "height_m": 1e-6})
-    assert fit(four, sizes) is None  # two inputs cannot take four lengths
-    assert fit(four, {}) is None  # nor can none
-    assert fit("Autofocus please.", box) is None  # no lengths, no fit
-    assert fit("Survey 750 nm wide, 1.25 um tall.", sizes) is None  # labelled wide and tall, not sizes
+    assert fit(four, sizes) is None
+    assert fit(four, {}) is None
+    assert fit("Autofocus please.", box) is None
+    assert fit("Survey 750 nm wide, 1.25 um tall.", sizes) is None
     assert fit("Particles between 20 and 60 nm across.", sizes) == pytest.approx(
         {"smallest_m": 2e-8, "largest_m": 6e-8}
     )

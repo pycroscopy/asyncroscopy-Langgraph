@@ -12,7 +12,7 @@ from .roles import Rule, Rules, ValueType, check_value, types
 from .walk_workflow import END, START, Edge, Spec
 from .walk_workflow import edge_routes as routes
 
-Link = tuple[str, str]  # one arrow of the graph: from, to
+Link = tuple[str, str]
 
 name_rule = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 input_types = (*types, ValueType.IMAGE)

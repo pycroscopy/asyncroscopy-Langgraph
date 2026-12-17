@@ -24,8 +24,8 @@ class Survey:
     backend: str = "none"
     problem: str = ""
     roles: list[str] = field(default_factory=list)
-    missing: dict[str, str] = field(default_factory=dict)  # role -> why this microscope lacks it
-    workflows: dict[str, dict[str, Any]] = field(default_factory=dict)  # name -> roles, why_not, latest run
+    missing: dict[str, str] = field(default_factory=dict)
+    workflows: dict[str, dict[str, Any]] = field(default_factory=dict)
 
 
 def survey(config: str | Path) -> Survey:
@@ -38,7 +38,7 @@ def survey(config: str | Path) -> Survey:
         if scope.microscope:
             found.missing = dict(sorted(getattr(scope.microscope.scope, "missing", {}).items()))
         latest: dict[str, dict[str, Any]] = {}
-        for run in library.runs(limit=1000):  # newest first
+        for run in library.runs(limit=1000):
             if run["bench"] == found.bench:
                 latest.setdefault(run["workflow"], run)
         for row in drafts.all():

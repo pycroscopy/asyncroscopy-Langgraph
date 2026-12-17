@@ -84,7 +84,7 @@ def test_a_run_with_an_agent_logs_its_tokens_tools_and_nodes(library, scope, log
 def test_a_model_that_writes_is_logged_with_the_tools_it_called(library, log, model_server, tmp_path):
     model_server.turns = [None, ("view_workflow", {"name": "nope"}), ("", {})]
     author = Author(Model(AgentSettings(url=model_server.url, model="m")), make_server(library))
-    event_log.start(tmp_path / "logs")  # make_server chose the folder beside the library
+    event_log.start(tmp_path / "logs")
     talk = asyncio.run(author.write("find focus"))
     assert talk["usage"] == {"model_calls": 2, "tokens_read": 200, "tokens_written": 14}
     (whole,) = log(Event.CONVERSATION)
