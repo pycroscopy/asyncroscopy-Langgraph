@@ -5,11 +5,9 @@ scorer on EDMORE's twin. A judge for another twin or microscope, such as an asyn
 
 import json
 from dataclasses import asdict, dataclass, field
-from pathlib import Path
 from typing import Protocol
 
 from .challenge import Task
-from .export import score
 from .library import Drafts, Library, Verdict, shipped_proofs, shipped_specs, tried
 
 
@@ -37,37 +35,6 @@ def miss(task: Task, run: dict) -> float | None:
     if run.get(key) is None:
         return None
     return round(abs(1 - run[key] if key == "f1" else run[key]) / limit, 3)
-
-
-@dataclass(frozen=True)
-class ChallengeJudge:
-    """The organisers' scorer for challenge 3.13, on the EDMORE twin whose AutoScript server is at port."""
-
-    challenges: Path
-    port: int = 7524
-    seeds: tuple[int, ...] = (1, 2, 3)
-    bench: str = "edmore-twin"
-
-    def __call__(self, task: Task, library: Library, name: str) -> Verdict:
-        got = score(task, library, name, self.challenges, self.port, list(self.seeds))
-        runs = [
-            {
-                "seed": run["seed"],
-                "passed": bool(run["ok"]),
-                "clean": bool(run["ok"]) and not run.get("error"),
-                "seconds": round(run["seconds"], 1),
-                "error": run.get("error") or "",
-                "miss": miss(task, run),
-                "measured": {
-                    key: value for key, value in run.items() if key not in ("seed", "ok", "seconds", "error")
-                },
-            }
-            for run in got.get("runs") or []
-        ]
-        problems = list(got.get("problems") or [])
-        if not runs and not problems:
-            problems = ["the scorer returned no runs"]
-        return Verdict(str(task), self.bench, runs, float(got.get("score") or 0.0), problems)
 
 
 @dataclass

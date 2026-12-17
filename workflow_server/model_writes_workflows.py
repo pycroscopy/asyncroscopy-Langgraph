@@ -55,11 +55,9 @@ class Conversation(TypedDict):
     seconds: float
     calls: list[ToolCall]
     report: str
-    stopped: (
-        str  # answered, refused, unreachable or step limit; on step limit report is the model's last words
-    )
+    # answered, refused, unreachable or step limit; on step limit report is the model's last words
+    stopped: str
     messages: list[Message]
-    conversation: str  # its id in the training data, empty when none is kept
     usage: dict[str, int]  # model_calls, tokens_read and tokens_written
 
 
@@ -98,9 +96,8 @@ def reply_text(result: Any) -> str:
 class Author:
     """Give a model a task in plain words and the server's tools, and let it search, draft, run and repair until it reports.
 
-    server is the workflow server itself (a FastMCP object, in this process) or its address. turns caps the model calls.
-    With draft_only the model may only search, read and save drafts; the caller runs and scores what it saved.
-    Override show to log elsewhere."""
+    server is a FastMCP object in this process or an address. With draft_only the model may only search, read
+    and save drafts; the caller runs and scores what it saved."""
 
     def __init__(
         self,
@@ -180,12 +177,6 @@ class Author:
         if stopped == "step limit":
             self.show(f"step limit: the model was still calling tools after {self.turns} turns")
         seconds = round(time.time() - started, 1)
-        outcome = {
-            "status": "reported" if report else "no_report",
-            "tool_calls": len(calls),
-            "seconds": seconds,
-        }
-        keep = getattr(self.model, "keep", None)
         return {
             "model": name,
             "task": task,
@@ -194,7 +185,6 @@ class Author:
             "report": report,
             "stopped": stopped,
             "messages": messages,
-            "conversation": keep(name, messages, tools, outcome) if keep else "",
         }
 
     async def do(self, client: Client, turn: int, call: Call) -> ToolCall:

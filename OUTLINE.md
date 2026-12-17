@@ -16,7 +16,7 @@ README.md says how to use the workflow server. This file says which module does 
 |---|---|
 | `roles.py` | The roles, their units and limits, and the checks on values |
 | `expressions.py` | The `{node.output}` expressions in a workflow |
-| `steps.py`, `file_steps.py` | The calculations. `file_steps.py` holds those that write files |
+| `steps.py` | The calculations |
 | `scope.py` | `Scope`, and `DirectScope` for AutoScript |
 | `mcp_scope.py` | `McpScope`, the roles on an asyncroscopy MCP server. Its table `SETTINGS` says which tools set and read each role |
 | `edmore_scope.py` | `EdmoreScope`, which adds EDMORE's own tools |
@@ -36,7 +36,6 @@ README.md says how to use the workflow server. This file says which module does 
 | `model_writes_workflows.py` | `Author`, a model that writes workflows through the server's tools |
 | `proving.py`, `challenge.py`, `export.py`, `run_receipts.py` | Judging a workflow on a challenge task, and the skill files |
 | `event_log.py` | The log of model calls, tool calls, nodes and runs |
-| `save_training_data.py` | Conversations kept for fine-tuning |
 | `json_lines.py` | Adds lines to a file that several programs write |
 
 ## Agent skills

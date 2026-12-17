@@ -5,5 +5,5 @@ microscope: edmore_twin
 servers:
   edmore_twin: {autoscript: "127.0.0.1:7524"}
 app: ""
-agent: {model: gemma4:31b, training_data: outputs/training/turns.jsonl}
+agent: {model: gemma4:31b}
 search: {model: nomic-embed-text}

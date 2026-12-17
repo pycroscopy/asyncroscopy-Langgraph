@@ -497,7 +497,7 @@ def test_a_workflow_that_uses_a_skill_can_never_be_exported_or_proven_for_a_task
     scored = export.score("tem_autofocus", drafts, "checked", tmp_path)
     assert scored["score"] == 0.0 and "uses the agent" in scored["problems"][0]
 
-    def judge(task, library, name):  # as ChallengeJudge reads export.score, without a twin
+    def judge(task, library, name):  # as a judge reads the exported file, without a twin
         from workflow_server.library import Verdict
 
         found = export.score(task, library, name, tmp_path)

@@ -69,9 +69,8 @@ def lengths(text: str) -> list[Length]:
     for before, here in zip([None, *found], found):
         lead, tail = text[: here.start], text[here.end :]
         axis = re.search(r"\b([xy])\s*[=:]?\s*$", lead, re.I)
-        if axis and not (
-            before and not lead[before.end : axis.start()].strip()
-        ):  # in "3 um x 1 um" the x means times
+        # in "3 um x 1 um" the x means times
+        if axis and not (before and not lead[before.end : axis.start()].strip()):
             here.label = axis.group(1).lower()
         elif re.match(r"\s*(?:wide|in width)", tail, re.I) or re.search(r"width\s*(?:of)?\s*$", lead, re.I):
             here.label = "width"

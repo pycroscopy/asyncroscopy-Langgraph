@@ -1,6 +1,6 @@
 """Checks on the parts of a workflow that need no library: its input rules and its edges.
 
-Each check returns a list of problems in plain words, which a model can read and fix. graph.py calls them.
+Each check returns problems in plain words, which a model can read and fix.
 """
 
 import difflib
@@ -32,9 +32,6 @@ def is_whole(value: Any, low: int, high: int) -> bool:
     return isinstance(value, int) and not isinstance(value, bool) and low <= value <= high
 
 
-# ---- rules for inputs and answers ----
-
-
 def rule_problems(what: str, rules: Rules) -> list[str]:
     """What is wrong with the rules for the inputs of a workflow, or the answer of an agent."""
     bad = []
@@ -62,9 +59,6 @@ def one_rule_problems(label: str, rule: Rule) -> list[str]:
         except ValueError as problem:
             bad.append(str(problem))
     return bad
-
-
-# ---- edges ----
 
 
 def arrows(edges: list) -> Iterator[Link]:

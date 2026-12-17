@@ -1024,24 +1024,3 @@ def test_a_proven_workflow_keeps_the_skill_chosen_for_its_agent_node():
     assert {"checked", "coordinator", "check_defocus"} <= set(admitted)
     assert library.latest("coordinator")["spec"] == drafts.latest("coordinator")["spec"]
     assert library.workflow("checked").check().hash() == drafts.workflow("checked").hash()
-
-
-def test_save_image_writes_a_npy_file_that_loads_back_as_the_same_image(tmp_path):
-    from workflow_server.file_steps import save_image
-
-    picture = np.arange(64.0).reshape(8, 8)
-    file = save_image(picture, folder=tmp_path)["file"]
-    assert file.endswith(".npy") and np.array_equal(np.load(file, allow_pickle=False), picture)
-    with pytest.raises(ValueError, match="one grey image"):
-        save_image(np.zeros(5), folder=tmp_path)
-
-
-def test_save_spectrum_writes_energy_and_counts_columns(tmp_path):
-    from workflow_server.file_steps import save_spectrum
-
-    file = save_spectrum(np.array([5.0, 7.0, 9.0, 4.0]), channel_ev=10.0, offset_ev=-20.0, folder=tmp_path)[
-        "file"
-    ]
-    assert np.array_equal(np.loadtxt(file, delimiter=","), [[-20, 5], [-10, 7], [0, 9], [10, 4]])
-    with pytest.raises(ValueError, match="one spectrum"):
-        save_spectrum(np.zeros((3, 3)), channel_ev=10.0, offset_ev=0.0, folder=tmp_path)

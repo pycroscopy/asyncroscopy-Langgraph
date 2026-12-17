@@ -1,14 +1,7 @@
-"""Receipts for scored challenge runs: the raw scorer output, the skill that ran, and where both came from, with a check.
+"""Receipts for scored challenge runs: a folder with the scorer's raw output, the skill that ran, its provenance,
+a README made only from those JSON files, and an RO-Crate with the SHA-256 of every file.
 
-A receipt is a folder:
-- scorer_output.json: what the organisers' scorer returned for the task, unchanged.
-- skill.py: the exported skill file that the scorer ran.
-- provenance.json: the task, seeds, workflow, export hash, commits of both repositories, Python version and time.
-- README.md: the human-readable result. It is made only from the two JSON files, never typed.
-- ro-crate-metadata.json: a Workflow Run RO-Crate that lists every file with its SHA-256 and size.
-
-verify recomputes everything: every file hash, the skill's export hash, the score from the per-seed runs, and the README
-from the JSON files. Any difference is a problem, so a receipt that was edited by hand fails its check.
+verify recomputes all of it, so a receipt edited by hand fails its check.
 """
 
 import hashlib

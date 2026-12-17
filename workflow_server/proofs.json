@@ -1,6 +1,6 @@
 {
  "center_c2_aperture": {
-  "hash": "a8776282f0faf9d7063579b5327fc9e37ace0c2d78ca5f9d8d8d01f84db9e0dc",
+  "hash": "13381baa5e5c97bef45683adfed849ead8bf4c68bc0332331c1390849db119df",
   "verdict": {
    "bench": "edmore-twin",
    "problems": [],
@@ -8,29 +8,92 @@
     {
      "clean": true,
      "error": "",
+     "measured": {
+      "end": 0.0012074175733817437,
+      "start": 0.34131281919078893
+     },
+     "miss": 0.121,
      "passed": true,
-     "seconds": 20.5,
+     "seconds": 23.1,
      "seed": 1
     },
     {
      "clean": true,
      "error": "",
+     "measured": {
+      "end": 0.0011998567012999725,
+      "start": 0.2856180927087553
+     },
+     "miss": 0.12,
      "passed": true,
-     "seconds": 20.7,
+     "seconds": 19.7,
      "seed": 2
     },
     {
      "clean": true,
      "error": "",
+     "measured": {
+      "end": 0.0006047102559184689,
+      "start": 0.3249242043029517
+     },
+     "miss": 0.06,
      "passed": true,
      "seconds": 18.6,
      "seed": 3
     }
    ],
-   "score": 0.937695353198583,
+   "score": 0.9361348034116913,
    "task": "center_c2_aperture"
   },
   "workflow": "center_c2_aperture"
+ },
+ "eucentric_height": {
+  "hash": "f7fd00186248f4456f2222c5d2b97daab1a75a506cbd5b4150cc2037aa6d6bac",
+  "verdict": {
+   "bench": "edmore-twin",
+   "problems": [],
+   "runs": [
+    {
+     "clean": true,
+     "error": "",
+     "measured": {
+      "end_um": 0.0009884826370569755,
+      "start_um": 14.798747162218206
+     },
+     "miss": 0.002,
+     "passed": true,
+     "seconds": 9.2,
+     "seed": 1
+    },
+    {
+     "clean": true,
+     "error": "",
+     "measured": {
+      "end_um": -0.0070943814795336735,
+      "start_um": -6.078914064634592
+     },
+     "miss": 0.014,
+     "passed": true,
+     "seconds": 8.6,
+     "seed": 2
+    },
+    {
+     "clean": true,
+     "error": "",
+     "measured": {
+      "end_um": -0.015609468965186224,
+      "start_um": 10.420811523101293
+     },
+     "miss": 0.031,
+     "passed": true,
+     "seconds": 16.3,
+     "seed": 3
+    }
+   ],
+   "score": 0.9634942725618243,
+   "task": "eucentric_height"
+  },
+  "workflow": "eucentric_height"
  },
  "find_particles": {
   "hash": "01a6fe144c24c2aa7da2fd87182374bc5594f4591eaca6ce5f807a2cd720e8dd",
@@ -120,7 +183,7 @@
   "workflow": "raster_count"
  },
  "tem_autofocus": {
-  "hash": "8e46cdf0d1e05d51eee46b4c384196818ec401587c7dc6c6812be1ccf658034b",
+  "hash": "61bd97df6d647cbda0ca6d43129295c3d84232d9a3f8f54c88ae2a4905375538",
   "verdict": {
    "bench": "edmore-twin",
    "problems": [],
@@ -128,26 +191,38 @@
     {
      "clean": true,
      "error": "",
+     "measured": {
+      "defocus_nm": 0.9952740074935987
+     },
+     "miss": 0.02,
      "passed": true,
-     "seconds": 10.4,
+     "seconds": 12.1,
      "seed": 1
     },
     {
      "clean": true,
      "error": "",
+     "measured": {
+      "defocus_nm": 3.680844307407623
+     },
+     "miss": 0.074,
      "passed": true,
-     "seconds": 15.9,
+     "seconds": 11.2,
      "seed": 2
     },
     {
      "clean": true,
      "error": "",
+     "measured": {
+      "defocus_nm": 4.63816529921588
+     },
+     "miss": 0.093,
      "passed": true,
-     "seconds": 10.6,
+     "seconds": 10.4,
      "seed": 3
     }
    ],
-   "score": 0.9606147934678195,
+   "score": 0.9639070365213667,
    "task": "tem_autofocus"
   },
   "workflow": "tem_autofocus"

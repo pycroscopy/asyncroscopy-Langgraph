@@ -1,17 +1,9 @@
 """Export a library workflow as one standalone skill file for challenge 3.13.
 
-A skill file has SKILL and run(microscope, **params). Inside run it may use AutoScript and plain Python with
-numpy, scipy and scikit-image (MLM3_Challenges/skill_factory/README.md, commit 7043f1d). So the file is put
-together, in a fixed order, from:
-
-1. The source of roles, expressions, steps, scope (no MCP) and walk_workflow, copied unchanged
-   except that relative imports and the functions in DROPPED are left out.
-2. The JSON of the workflow and of every workflow inside it.
-3. The task's conversion functions from challenge.py, SKILL, and run().
-
-Nothing is rewritten by a model. The export fails if a module imports anything outside ALLOWED_IMPORTS, if two
-parts define the same top-level name, if a relative import names something no earlier module defines, or if
-the workflow has agent or tool nodes. Do not edit the files in skills/: change the source and export again.
+A skill file may use only AutoScript, numpy, scipy and scikit-image (MLM3_Challenges/skill_factory/README.md).
+It is put together from the source of MODULES copied unchanged (without relative imports and DROPPED functions),
+the JSON of the workflows, and the task's conversion functions from challenge.py. Nothing is rewritten by a model.
+Do not edit the files in skills/: change the source and export again.
 """
 
 import ast
@@ -364,10 +356,10 @@ def score(
     port: int = 7524,
     seeds: Sequence[int] = range(1, 4),
 ) -> dict:
-    """Export workflow name as the task's skill file and score that file with the organisers' scorer, on the twin at port.
+    """Export workflow name as the task's skill file and score it with the organisers' scorer on the twin at port.
 
-    challenges is the folder of the MLM3_Challenges repository. Keep to the development seeds; 101-105 are the holdout.
-    The scorer passes a seed by the microscope's end state alone. clean_success_rate also needs the skill to finish without an error."""
+    challenges is the MLM3_Challenges folder. The scorer passes a seed by the end state alone;
+    clean_success_rate also needs the skill to finish without an error."""
     if any(seed >= 101 for seed in seeds):
         raise ValueError("seeds 101-105 are the holdout; score candidates on the development seeds")
     try:

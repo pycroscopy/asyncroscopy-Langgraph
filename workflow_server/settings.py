@@ -17,14 +17,14 @@ tops = {"app", "mcp", "library", "log", "microscope", "servers", "agent", "searc
 keys = {
     "mcp": {"name", "http_host", "http_port", "allow_network"},
     "library": {"database"},
-    "agent": {"url", "model", "key_env", "max_turns", "timeout_s", "context", "training_data", "workspace"},
+    "agent": {"url", "model", "key_env", "max_turns", "timeout_s", "context", "workspace"},
     "search": {"url", "model"},
     "skills": {"url", "folder"},
 }
 text_keys = {
     "mcp": ("name", "http_host"),
     "library": ("database",),
-    "agent": ("url", "model", "key_env", "training_data", "workspace"),
+    "agent": ("url", "model", "key_env", "workspace"),
     "search": ("url", "model"),
     "skills": ("url", "folder"),
 }
@@ -61,7 +61,6 @@ class AgentSettings:
     max_turns: int = 12
     timeout_s: float = 300.0
     context: int = 32768
-    training_data: str = ""
     workspace: str = ""
 
 

@@ -76,23 +76,6 @@ def test_bad_arguments_and_refusals_go_back_to_the_model(library):
     assert talk["report"] == "Done." and talk["stopped"] == "answered"
 
 
-def test_the_whole_talk_is_kept_as_training_data_with_its_id(library, tmp_path):
-    from workflow_server.agents import Model
-    from workflow_server.save_training_data import TrainingLog
-
-    class Kept(ScriptedModel):
-        keep = Model.keep
-
-    model = Kept([("", [call("find_nodes", {"query": "focus"})]), ("Nothing to make.", [])])
-    model.log = TrainingLog(tmp_path / "turns.jsonl")
-    talk = anyio.run(
-        Author(model, serving.make_server(library, quiet, open_scope=BenchScope)).write, "Anything."
-    )
-    (line,) = model.log.lines()
-    assert talk["conversation"] == line["conversation"] and line["outcome"]["status"] == "reported"
-    assert [message["role"] for message in line["messages"]][:2] == ["system", "user"] and line["tools"]
-
-
 def test_ollama_is_asked_for_a_workflow_as_text_and_the_server_reads_it(library):
     spec = {
         "name": "look_once",

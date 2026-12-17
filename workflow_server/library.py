@@ -39,8 +39,6 @@ Row = dict[str, Any]
 
 
 class Author(TextEnum):
-    """Who wrote a version of a workflow."""
-
     SHIPPED = "shipped"
     AGENT = "agent"
     PERSON = "person"
@@ -53,9 +51,8 @@ class Verdict:
 
     task: str
     bench: str  # the twin or microscope that judged it, such as edmore-twin
-    runs: list[Row] = field(
-        default_factory=list
-    )  # one per seed: seed, passed, clean, seconds, error, and miss and measured when the judge has them
+    # one per seed: seed, passed, clean, seconds, error, and miss and measured when the judge has them
+    runs: list[Row] = field(default_factory=list)
     score: float = 0.0
     problems: list[str] = field(default_factory=list)  # why it could not be judged at all
 
@@ -177,15 +174,14 @@ class Library:
     def seed(self) -> None:
         """Admit each shipped workflow whose proof in proofs.json still matches it, with the workflows it uses.
 
-        A version that this library has held before is left alone, so a workflow that lost its proof here, or was deleted, stays out.
-        A library from before proofs existed holds versions that never had one, so there only a deleted version is left alone."""
+        A version held here before stays out, so a demoted or deleted workflow is not admitted again.
+        In a library from before proofs existed, only a deleted version stays out."""
         proofs = json.loads(shipped_proofs.read_text(encoding="utf-8")) if shipped_proofs.exists() else {}
         if not proofs:
             return
         unmarked = self.rows("pragma user_version")[0]["user_version"] < 1  # set below since proofs came in
-        before_proofs = unmarked and not self.rows(
-            "select 1 from proofs limit 1"
-        )  # a demotion here must hold
+        # a demotion here must hold
+        before_proofs = unmarked and not self.rows("select 1 from proofs limit 1")
         source = Drafts(self, shipped=True)
         try:
             for found in proofs.values():
@@ -662,9 +658,8 @@ class Drafts(Library):
 
     def __init__(self, library: Library, path: str | Path = ":memory:", shipped: bool = False) -> None:
         self.library, self.hidden = library, set[str]()
-        self.skill_cards: dict[
-            str, dict[str, Any]
-        ] = {}  # the latest cards from the agent_skills server, by name
+        # the latest cards from the agent_skills server, by name
+        self.skill_cards: dict[str, dict[str, Any]] = {}
         self.broken_skills: dict[str, str] = {}  # skill files that could not be read, and why, by name
         self.skills_lock = threading.Lock()  # two syncs at once would delete the same drafts
         super().__init__(path, seed=False)
@@ -716,11 +711,9 @@ class Drafts(Library):
             return self._add_skills(cards, broken)
 
     def _add_skills(self, cards: list[dict[str, Any]], broken: dict[str, str] | None = None) -> list[str]:
-        """Make the skill drafts match the files: store each skill whose spec is new here, keeping its guide, and take
-        out each skill whose file is gone. broken holds the files that could not be read; their drafts stay as they were.
-
-        A skill that names another skill may come before it, so the skills are tried again while any more get in.
-        Returns why each skill that stayed out was left out."""
+        """Make the skill drafts match the files: store new specs and drop skills whose file is gone.
+        Drafts of the broken files stay as they were. A skill may name one that comes after it, so the skills
+        are tried again while any more get in. Returns why each skill that stayed out was left out."""
         self.skill_cards = {str(card["spec"].get("name", "")): card for card in cards}
         self.broken_skills = dict(broken or {})
         problems = {name: f"skill {why}" for name, why in self.broken_skills.items()}

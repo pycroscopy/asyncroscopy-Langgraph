@@ -8,5 +8,5 @@ servers:
   # reports scan.imsize, the size is set and read back, and this value is only the fallback.
   spectra: {url: "http://127.0.0.1:8000/mcp", scan_size: 512}
 app: ""
-agent: {model: gemma4:31b, training_data: outputs/training/turns.jsonl}
+agent: {model: gemma4:31b}
 search: {model: nomic-embed-text}

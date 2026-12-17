@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).parents[1] / "benchmarks"))
 import factory as factory_module  # noqa: E402
 from factory import Factory, Status  # noqa: E402
 
+from workflow_server import event_log  # noqa: E402
 from workflow_server.agents import Model  # noqa: E402
 from workflow_server.challenge import Task  # noqa: E402
 from workflow_server.settings import AgentSettings  # noqa: E402
@@ -35,16 +36,18 @@ from workflow_server.settings import AgentSettings  # noqa: E402
 def test_the_model_counts_calls_and_tokens(monkeypatch, url, answer):
     model = Model(AgentSettings(url=url, model="m"))
     monkeypatch.setattr(model, "_post", lambda path, body, limit: answer)
-    for _ in range(2):
-        assert model.chat("m", [{"role": "user", "content": "hello"}], [], 10)[0] == "hi"
-    assert model.usage == {"model_calls": 2, "tokens_read": 2400, "tokens_written": 160}
+    with event_log.during() as used:
+        for _ in range(2):
+            assert model.chat("m", [{"role": "user", "content": "hello"}], [], 10)[0] == "hi"
+    assert used == {"model_calls": 2, "tokens_read": 2400, "tokens_written": 160}
 
 
 def test_a_service_without_token_counts_still_counts_calls(monkeypatch):
     model = Model(AgentSettings(url="https://api.example.com/v1", model="m"))
     monkeypatch.setattr(model, "_post", lambda path, body, limit: {"choices": [{"message": {"content": ""}}]})
-    model.chat("m", [], [], 10)
-    assert model.usage == {"model_calls": 1, "tokens_read": 0, "tokens_written": 0}
+    with event_log.during() as used:
+        model.chat("m", [], [], 10)
+    assert used == {"model_calls": 1, "tokens_read": 0, "tokens_written": 0}
 
 
 class Costed(Factory):

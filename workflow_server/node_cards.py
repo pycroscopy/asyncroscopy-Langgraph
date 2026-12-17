@@ -11,14 +11,11 @@ from .steps import steps
 from .tools import Card, tool_inputs
 
 Reply = dict[str, Any]
-Here = (
-    dict[str, Any] | None
-)  # the roles, tools, model and fixed scan size that are connected now, or None when nobody has looked
+# the roles, tools, model and fixed scan size that are connected now, or None when nobody has looked
+Here = dict[str, Any] | None
 
 
 class FoundKind(TextEnum):
-    """The kinds of thing find_nodes searches."""
-
     WORKFLOW = "workflow"
     AGENT = "agent"
     ROLE = "role"

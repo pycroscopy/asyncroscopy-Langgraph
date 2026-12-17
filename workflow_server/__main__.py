@@ -17,7 +17,8 @@ from .export import export, score, skill_path
 from .graph import run
 from .library import Author, Drafts, Library
 from .node_cards import FoundKind, say, tests
-from .proving import ChallengeJudge, prove, ship
+from .notebook import NotebookJudge
+from .proving import prove, ship
 from .scope import Backend, plain
 from .search import Finder
 from .servers import Connected
@@ -202,6 +203,14 @@ def write_receipt(desk: Desk) -> int:
     return 1 if problems else 0
 
 
+def scorer_judge(challenges: str, port: int, seeds: list[int], bench: str = "edmore-twin") -> NotebookJudge:
+    """The organisers' scorer as the judge, as the notebooks use it."""
+    sys.path.insert(0, str(Path(challenges).resolve()))
+    from mlm3 import skills
+
+    return NotebookJudge(skills, port, tuple(seeds), bench)
+
+
 def prove_workflow(desk: Desk) -> int:
     args, drafts = desk.args, desk.drafts
     if not args.challenges:
@@ -220,10 +229,7 @@ def prove_workflow(desk: Desk) -> int:
             drafts.delete(name)  # only from these drafts; the library keeps its own until the file is proven
         drafts.create(spec, guide.read_text(encoding="utf-8") if guide.exists() else "", Author.PERSON)
     outcome = prove(
-        Task(args.task),
-        drafts,
-        name,
-        ChallengeJudge(Path(args.challenges), args.port, tuple(args.seeds), args.bench),
+        Task(args.task), drafts, name, scorer_judge(args.challenges, args.port, args.seeds, args.bench)
     )
     print(f"{name}: {outcome.verdict.summary()}")
     for error in outcome.verdict.errors():

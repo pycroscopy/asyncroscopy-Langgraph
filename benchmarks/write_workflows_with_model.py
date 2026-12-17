@@ -70,7 +70,6 @@ def author(options) -> Author:
             key_env=options.key_env,
             context=options.context,
             timeout_s=900,
-            training_data=getattr(options, "training_data", ""),
         )
     )
     return Author(model, options.server, options.turns, options.reply_limit)
@@ -96,9 +95,6 @@ def main():
     parser.add_argument("--context", type=int, default=32768)
     parser.add_argument("--reply-limit", type=int, default=12000)
     parser.add_argument("--out", help="file for the conversations and the repeated runs")
-    parser.add_argument(
-        "--training-data", default="", help="JSON lines file that keeps each conversation for fine-tuning"
-    )
     parser.add_argument("--log", default="outputs/logs", help="folder for the log of the model's calls")
     options = parser.parse_args()
     if bool(options.task) == bool(options.requests):

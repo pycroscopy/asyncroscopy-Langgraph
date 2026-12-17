@@ -298,7 +298,7 @@ def test_the_command_line(tmp_path, sweep, scope, monkeypatch, capsys):
 
     verdicts = iter([clean(), clean(passed=3, clean_runs=2)])
     monkeypatch.setattr(
-        "workflow_server.__main__.ChallengeJudge", lambda *given: lambda task, book, name: next(verdicts)
+        "workflow_server.__main__.scorer_judge", lambda *given: lambda task, book, name: next(verdicts)
     )
     assert "contrast_sweep" not in call("list")[1].out
     assert call("prove", "tem_autofocus", "--file", str(file), "--challenges", "here")[0] == 0

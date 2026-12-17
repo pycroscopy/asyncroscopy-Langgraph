@@ -3,11 +3,10 @@ import copy
 import numpy as np
 import pytest
 
-from workflow_server.roles import check_value
 from workflow_server.expressions import evaluate
 from workflow_server.graph import Workflow, run
 from workflow_server.library import Drafts, Library
-from workflow_server.roles import ScopeError
+from workflow_server.roles import ScopeError, check_value
 from workflow_server.steps import steps
 
 
