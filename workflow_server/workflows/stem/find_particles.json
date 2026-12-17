@@ -1,6 +1,6 @@
 {
  "name": "find_particles",
- "description": "Find all particles of a given size and shape in a square around the present position with one STEM scan, and give their stage positions. Use it on powders and nanoparticles on a film.",
+ "description": "Locate particles relative to the first field on EDMORE. TEM_STEM registers a camera survey to HAADF. STEM starts on the scan itself. No stage moves.",
  "inputs": {
   "smallest_m": {
    "type": "number",
@@ -85,28 +85,27 @@
     ]
    ]
   },
-  "frame": {
+  "reference": {
+   "type": "object",
+   "doc": "Previous scan reference from this workflow at identical settings. Omit for the first scan.",
+   "default": null
+  },
+  "mode": {
    "type": "string",
    "unit": "",
-   "doc": "scan: positions from the middle of the scan. camera: from the middle of the TEM camera view, which the beam shift puts tens of nanometres away; the workflow then takes a TEM image first",
-   "default": "scan",
    "choices": [
-    "scan",
-    "camera"
-   ]
+    "TEM_STEM",
+    "STEM"
+   ],
+   "default": "STEM",
+   "doc": "Origin for the first field. TEM_STEM uses paired camera and scan, STEM uses the scan."
   }
  },
  "nodes": {
-  "pixels": {
-   "step": "calculate",
-   "with": {
-    "value": "{(2 * inputs.half_m + 3 * inputs.largest_m) / inputs.size}"
-   }
-  },
   "fine": {
    "step": "check",
    "with": {
-    "ok": "{pixels.value <= inputs.smallest_m / 2.5}",
+    "ok": "{(2 * inputs.half_m + 3 * inputs.largest_m) / inputs.size <= inputs.smallest_m / 2.5}",
     "message": "one pixel would be too large for the smallest particles; use a larger size or a smaller half_m"
    }
   },
@@ -119,47 +118,14 @@
   "here": {
    "read": "stage.move"
   },
-  "light": {
-   "read": "optics.intensity"
-  },
-  "focus": {
-   "read": "optics.focus"
-  },
-  "spread": {
-   "workflow": "light_field"
-  },
-  "blur": {
-   "act": "optics.focus",
-   "with": {
-    "defocus_m": "{focus.defocus_m - 4e-6}"
-   }
-  },
-  "view": {
-   "act": "acquire.image",
-   "with": {
-    "size": 512,
-    "exposure_s": 1.0
-   }
-  },
-  "sharp": {
-   "act": "optics.focus",
-   "with": {
-    "defocus_m": "{focus.defocus_m}"
-   }
-  },
-  "dim": {
-   "act": "optics.intensity",
-   "with": {
-    "intensity": "{light.intensity}"
-   }
-  },
   "scan": {
    "act": "acquire.scan",
    "with": {
     "size": "{inputs.size}",
     "dwell_s": "{inputs.dwell_s}",
     "fov_m": "{2 * inputs.half_m + 3 * inputs.largest_m}",
-    "detector": "{inputs.detector}"
+    "detector": "{inputs.detector}",
+    "survey_mode": "{inputs.mode if inputs.reference == none else \"STEM\"}"
    }
   },
   "measure": {
@@ -173,28 +139,16 @@
     "least_aspect": "{max(1, inputs.aspect_low)}"
    }
   },
-  "frame_of": {
-   "step": "camera_in_scan",
-   "with": {
-    "scan": "{scan.image}",
-    "scan_pixel_m": "{scan.pixel_m}",
-    "camera": "{first(view.image, none)}",
-    "camera_pixel_m": "{first(view.pixel_m, none)}"
-   }
-  },
   "place": {
    "step": "to_stage",
    "with": {
     "tiles": [
-     "{measure.everything}"
+     "{measure.found}"
     ],
     "centres": [
-     [
-      "{here.x_m - inputs.turn[0][0] * first(frame_of.x_m, 0) - inputs.turn[0][1] * first(frame_of.y_m, 0)}",
-      "{here.y_m - inputs.turn[1][0] * first(frame_of.x_m, 0) - inputs.turn[1][1] * first(frame_of.y_m, 0)}"
-     ]
+     "{register.centre_m}"
     ],
-    "matrix": "{inputs.turn}"
+    "matrix": "{register.axes}"
    }
   },
   "pick": {
@@ -202,33 +156,47 @@
    "with": {
     "found": "{place.found}",
     "ranges": {
-     "size_m": [
-      "{inputs.smallest_m}",
-      "{inputs.largest_m}"
-     ],
      "aspect": [
       "{inputs.aspect_low if inputs.aspect_low <= 1.6 else max(1.6, 0.55 * inputs.aspect_low)}",
       "{inputs.aspect_high}"
      ],
      "stage_x_m": [
-      "{here.x_m - inputs.half_m}",
-      "{here.x_m + inputs.half_m}"
+      "{register.origin_m[0] - inputs.half_m}",
+      "{register.origin_m[0] + inputs.half_m}"
      ],
      "stage_y_m": [
-      "{here.y_m - inputs.half_m}",
-      "{here.y_m + inputs.half_m}"
+      "{register.origin_m[1] - inputs.half_m}",
+      "{register.origin_m[1] + inputs.half_m}"
      ]
     }
+   }
+  },
+  "register": {
+   "step": "movement_factor",
+   "with": {
+    "before": "{inputs.reference}",
+    "after": {
+     "image": "{scan.image}",
+     "pixel_m": "{scan.pixel_m}",
+     "stage_m": [
+      "{here.x_m}",
+      "{here.y_m}"
+     ],
+     "metadata": "{scan.metadata}",
+     "z_m": "{here.z_m}",
+     "tilt_rad": [
+      "{here.a_rad}",
+      "{here.b_rad}"
+     ],
+     "survey": "{scan.survey}"
+    },
+    "turn": "{inputs.turn}"
    }
   }
  },
  "edges": [
   [
    "start",
-   "pixels"
-  ],
-  [
-   "pixels",
    "fine"
   ],
   [
@@ -239,52 +207,20 @@
    "lit",
    "here"
   ],
-  {
-   "from": "here",
-   "when": "inputs.frame == 'camera'",
-   "to": "light",
-   "otherwise": "scan"
-  },
   [
-   "light",
-   "focus"
-  ],
-  [
-   "focus",
-   "spread"
-  ],
-  [
-   "spread",
-   "blur"
-  ],
-  [
-   "blur",
-   "view"
-  ],
-  [
-   "view",
-   "sharp"
-  ],
-  [
-   "sharp",
-   "dim"
-  ],
-  [
-   "dim",
+   "here",
    "scan"
   ],
   [
    "scan",
+   "register"
+  ],
+  [
+   "register",
    "measure"
   ],
-  {
-   "from": "measure",
-   "when": "inputs.frame == 'camera'",
-   "to": "frame_of",
-   "otherwise": "place"
-  },
   [
-   "frame_of",
+   "measure",
    "place"
   ],
   [
@@ -301,13 +237,21 @@
   "count": "{pick.count}",
   "seen": "{measure.count}",
   "key": "{scan.key}",
-  "pixel_m": "{scan.pixel_m}"
+  "pixel_m": "{scan.pixel_m}",
+  "reference": "{register.reference}",
+  "centre_m": "{register.centre_m}",
+  "travel_m": "{register.travel_m}",
+  "offset_m": "{register.offset_m}",
+  "factor": "{register.factor}",
+  "quality": "{register.quality}",
+  "metadata": "{register.reference.metadata}",
+  "local_m": "{register.local_m}",
+  "elapsed_s": "{register.elapsed_s}",
+  "origin_m": "{register.origin_m}"
  },
  "restore": [
   "optics.fov",
-  "beam.blank",
-  "optics.focus",
-  "optics.intensity"
+  "beam.blank"
  ],
  "max_seconds": 600
 }

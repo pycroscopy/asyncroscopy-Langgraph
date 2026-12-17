@@ -47,11 +47,15 @@ def test_scorer_credit_cannot_hide_an_error_or_no_challenge():
     assert not t.passed
 
 
-@pytest.mark.parametrize("task", list(notebook.GUIDANCE))
-def test_notebook_one_repair(monkeypatch, tmp_path, task, capsys):
+@pytest.mark.parametrize(
+    "task,choice",
+    [(task, "") for task in notebook.GUIDANCE] + [("find_particles", "TEM"), ("find_particles", "STEM")],
+)
+def test_notebook_one_repair(monkeypatch, tmp_path, task, choice, capsys):
     root = Path(__file__).resolve().parents[1]
     path = next((root / "notebooks").glob(f"0*_{task}.ipynb"))
     book = json.loads(path.read_text(encoding="utf-8"))
+    monkeypatch.setattr("builtins.input", lambda _: choice)
     monkeypatch.chdir(tmp_path)
     (tmp_path / "mlm3").mkdir()
     (tmp_path / "mlm3/skills.py").touch()
@@ -107,6 +111,13 @@ def test_notebook_one_repair(monkeypatch, tmp_path, task, capsys):
             "edges": [["start", "calc"], ["calc", "end"]],
             "outputs": {"value": "{calc.value}"},
         }
+        if task == "find_particles":
+            assert f"find_particles workflow in {choice or 'TEM_STEM'} mode" in calls[-1]
+            spec["nodes"]["calc"] = {
+                "workflow": task,
+                "with": {"smallest_m": 1e-8, "largest_m": 3e-8, "aspect_low": len(calls)},
+            }
+            spec["outputs"] = {"found": "{calc.found}", "count": "{calc.count}"}
         args = {"action": "patch" if len(calls) > 1 else "create", "name": spec["name"], "spec": spec}
         return "", [{"name": "draft_workflow", "id": "1", "args": args}]
 
@@ -126,8 +137,11 @@ def test_notebook_one_repair(monkeypatch, tmp_path, task, capsys):
     assert {"task", "execution_success", "initial_values", "repair_used", "scientific_reasoning"} <= set(
         saved
     )
-    assert saved["proven"] and saved["admitted"] == ["agent_" + task]
+    if task != "find_particles":  # notebook 04 scores the draft and does not admit it
+        assert saved["proven"] and saved["admitted"] == ["agent_" + task]
     assert saved["execution_success"] and saved["repair_used"] == (task != "tem_autofocus")
+    if task == "find_particles":
+        assert all("Seed 1 |" not in prompt and "references. F1" not in prompt for prompt in calls)
     assert len(candidates) == len(calls) == (1 if task == "tem_autofocus" else 2)
     assert (env["folder"] / "frozen" / f"{task}.py").read_bytes() == candidates[-1]
     assert "I passed the benchmark!" not in capsys.readouterr().out

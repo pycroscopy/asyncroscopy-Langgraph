@@ -30,6 +30,7 @@ from .graph_checks import (
     reach,
     rule_problems,
 )
+from .particle_scope import SurveyRunner, scope_for_workflow, survey_ports
 from .roles import Rule, ScopeError, ValueType, check_args, check_value, roles, types
 from .tools import tool_inputs, tool_outputs
 from .walk_workflow import END as LAST
@@ -39,7 +40,6 @@ from .walk_workflow import (
     Names,
     NodeKind,
     Rules,
-    Runner,
     RunRecord,
     Spec,
     TraceEntry,
@@ -425,7 +425,7 @@ class Workflow(Entry):
         return {node[NodeKind.TOOL] for node in self.nodes.values() if NodeKind.TOOL in node}
 
     def ports(self, node: Spec) -> tuple[Rules, Rules]:
-        known = base_ports(node)
+        known = survey_ports(node) or base_ports(node)
         if known:
             return known
         if NodeKind.TOOL in node:
@@ -678,7 +678,7 @@ class Workflow(Entry):
         return work
 
 
-class Job(Runner):
+class Job(SurveyRunner):
     """A run through LangGraph, which can also hold agents and tools of other servers."""
 
     def __init__(
@@ -764,6 +764,7 @@ def run(
     if problem:
         raise ScopeError(problem)
     run_id = run_id or uuid.uuid4().hex[:12]
+    scope = scope_for_workflow(scope, workflow)
     limit = float(max_seconds or workflow.spec.get("max_seconds") or 600)
     job = Job(scope, limit, on_event, model, remember, run_id)
     with event_log.during(run_id=run_id) as used:

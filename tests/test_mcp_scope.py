@@ -944,3 +944,17 @@ def test_a_camera_image_is_taken_at_the_size_and_exposure_read_back(reach):
     with pytest.raises(ScopeError, match="nothing was acquired"):
         scope.act("acquire.image", size=128, exposure_s=0.5)
     assert server.state["did"].count("photo") == 1
+
+
+def test_the_particle_twin_allows_only_scans_and_field_changes():
+    from workflow_server.particle_mcp import ScanTrial, TwinScan
+
+    scope = TwinScan(asyncroscopy(devices=("DigitalTwinParticles",)))
+    try:
+        with pytest.raises(ScopeError, match="Only STEM scan and field of view"):
+            scope.act("optics.focus", defocus_m=1e-6)
+        trial = ScanTrial("find_particles", (1,), positions=[])
+        trial.runs.append(dict(seed=1, initial={}, error=""))
+        assert trial.executed and not trial.passed
+    finally:
+        scope.close()

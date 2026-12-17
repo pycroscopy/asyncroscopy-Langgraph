@@ -222,41 +222,6 @@ def draw_particles(places, middle, size, pixel_m, turn_rad, bright):
     return rng.poisson(50 + 400 * picture if bright else 1000 * np.exp(-0.6 * picture)).astype(float)
 
 
-def test_camera_in_scan_finds_the_camera_middle_and_its_turn():
-    rng = np.random.default_rng(0)
-    field = [(*rng.uniform(-1.4e-6, 1.4e-6, 2), rng.uniform(1.5e-8, 6e-8)) for _ in range(150)]
-    scan = draw_particles(field, (0.0, 0.0), 768, 4e-9, 0.0, bright=True)
-    middle, turn = (3.7e-8, -2.1e-8), np.radians(30)
-    camera = draw_particles(field, middle, 256, 6e-9, turn, bright=False)
-    found = steps["camera_in_scan"].run(
-        {
-            "scan": scan,
-            "scan_pixel_m": 4e-9,
-            "camera": camera,
-            "camera_pixel_m": 6e-9,
-            "reach_m": 2e-7,
-            "trust": 7.0,
-        }
-    )
-    assert found["x_m"] == pytest.approx(middle[0], abs=2e-9) and found["y_m"] == pytest.approx(
-        middle[1], abs=2e-9
-    )
-    assert found["turn_rad"] == pytest.approx(2 * np.pi - turn, abs=np.radians(1))
-    elsewhere = [(*rng.uniform(-1.4e-6, 1.4e-6, 2), rng.uniform(1.5e-8, 6e-8)) for _ in range(150)]
-    other = draw_particles(elsewhere, middle, 256, 6e-9, turn, bright=False)
-    with pytest.raises(ValueError, match="do not match well enough"):
-        steps["camera_in_scan"].run(
-            {
-                "scan": scan,
-                "scan_pixel_m": 4e-9,
-                "camera": other,
-                "camera_pixel_m": 6e-9,
-                "reach_m": 2e-7,
-                "trust": 7.0,
-            }
-        )
-
-
 def test_the_stage_matrix_undoes_a_rotation():
     angle = np.radians(84)
     turn = np.array([[np.cos(angle), -np.sin(angle)], [np.sin(angle), np.cos(angle)]])

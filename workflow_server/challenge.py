@@ -1,8 +1,8 @@
 """The boundary between challenge 3.13's scorer, which speaks nanometres, and the workflows, which use metres.
 
 Every conversion happens here. The exporter copies these functions into skill files, so they use only plain Python.
-Positions: the scorer grades find_particles in the frame of the TEM camera image it takes at the start. The STEM
-scan's middle is 25-55 nm from that frame (the beam shift), so find_particles runs with frame camera.
+Positions: the scorer compares returned positions with particle positions in the same frame as
+m.specimen.stage.position, in nm. find_particles returns stage coordinates, so positions are absolute.
 """
 
 from dataclasses import dataclass, field
@@ -63,7 +63,6 @@ def find_particles_inputs(params: dict[str, Any]) -> dict[str, Any]:
         "largest_m": size[1] * 1e-9,
         "aspect_low": aspect[0],
         "aspect_high": aspect[1],
-        "frame": "camera",
     }
 
 
