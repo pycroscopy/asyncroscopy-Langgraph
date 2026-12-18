@@ -1,0 +1,188 @@
+{
+ "task": "tem_autofocus",
+ "attempt": 1,
+ "name": "factory_tem_autofocus_v1",
+ "problems": [],
+ "development": [
+  {
+   "miss": 0.034,
+   "seed": 1,
+   "passed": true,
+   "seconds": 10.1,
+   "error": "",
+   "result": "{\"defocus_nm\": -1.7094426661394135}",
+   "export_hash": "8defd20030b5f20404b81e2fee58fd099e994ba6848d8da12d9fce4ccb3f44f2"
+  },
+  {
+   "miss": 0.025,
+   "seed": 2,
+   "passed": true,
+   "seconds": 10.1,
+   "error": "",
+   "result": "{\"defocus_nm\": 1.238481338735954}",
+   "export_hash": "8defd20030b5f20404b81e2fee58fd099e994ba6848d8da12d9fce4ccb3f44f2"
+  },
+  {
+   "miss": 0.03,
+   "seed": 3,
+   "passed": true,
+   "seconds": 9.5,
+   "error": "",
+   "result": "{\"defocus_nm\": -1.4906117101723777}",
+   "export_hash": "8defd20030b5f20404b81e2fee58fd099e994ba6848d8da12d9fce4ccb3f44f2"
+  },
+  {
+   "miss": 0.139,
+   "seed": 4,
+   "passed": true,
+   "seconds": 9.4,
+   "error": "",
+   "result": "{\"defocus_nm\": -6.935589784499849}",
+   "export_hash": "8defd20030b5f20404b81e2fee58fd099e994ba6848d8da12d9fce4ccb3f44f2"
+  },
+  {
+   "miss": 0.065,
+   "seed": 5,
+   "passed": true,
+   "seconds": 9.8,
+   "error": "",
+   "result": "{\"defocus_nm\": -3.2631923562484286}",
+   "export_hash": "8defd20030b5f20404b81e2fee58fd099e994ba6848d8da12d9fce4ccb3f44f2"
+  }
+ ],
+ "frozen": "8defd20030b5f20404b81e2fee58fd099e994ba6848d8da12d9fce4ccb3f44f2",
+ "holdout": [
+  {
+   "miss": 0.06,
+   "seed": 101,
+   "passed": true,
+   "seconds": 10.0,
+   "error": "",
+   "result": "{\"defocus_nm\": -2.9905680222597186}",
+   "export_hash": "8defd20030b5f20404b81e2fee58fd099e994ba6848d8da12d9fce4ccb3f44f2"
+  },
+  {
+   "miss": 0.021,
+   "seed": 102,
+   "passed": true,
+   "seconds": 9.7,
+   "error": "",
+   "result": "{\"defocus_nm\": -1.0606469764622588}",
+   "export_hash": "8defd20030b5f20404b81e2fee58fd099e994ba6848d8da12d9fce4ccb3f44f2"
+  },
+  {
+   "miss": 0.063,
+   "seed": 103,
+   "passed": true,
+   "seconds": 9.9,
+   "error": "",
+   "result": "{\"defocus_nm\": -3.1655679924169853}",
+   "export_hash": "8defd20030b5f20404b81e2fee58fd099e994ba6848d8da12d9fce4ccb3f44f2"
+  },
+  {
+   "miss": 0.123,
+   "seed": 104,
+   "passed": true,
+   "seconds": 9.9,
+   "error": "",
+   "result": "{\"defocus_nm\": -6.153058290934727}",
+   "export_hash": "8defd20030b5f20404b81e2fee58fd099e994ba6848d8da12d9fce4ccb3f44f2"
+  },
+  {
+   "miss": 0.036,
+   "seed": 105,
+   "passed": true,
+   "seconds": 9.8,
+   "error": "",
+   "result": "{\"defocus_nm\": 1.7923796053120233}",
+   "export_hash": "8defd20030b5f20404b81e2fee58fd099e994ba6848d8da12d9fce4ccb3f44f2"
+  }
+ ],
+ "status": "holdout_passed",
+ "history": [
+  {
+   "attempt": 1,
+   "name": "factory_tem_autofocus_v1",
+   "seconds": 120.3,
+   "tool_calls": 6,
+   "model_calls": 7,
+   "tokens_read": 56133,
+   "tokens_written": 5221,
+   "summary": "I have created the `factory_tem_autofocus_v1` workflow. It brings the objective lens to focus by measuring image shifts caused by beam tilt at two focus settings ($\\pm 8\\ \\mu\\text{m}$ from the current position) and iteratively correcting the defocus up to three times.\n\nThe run returned a final measured defocus of **$1.61 \\times 10^{-9}\\ \\text{m}$** (approximately $1.6\\ \\text{nm}$).\n\nThis meets the success criterion of being within $50\\ \\text{nm}$ ($5 \\times 10^{-8}\\ \\text{m}$) of zero.",
+   "validation_problems": [],
+   "development": [
+    {
+     "miss": 0.034,
+     "seed": 1,
+     "passed": true,
+     "seconds": 10.1,
+     "error": "",
+     "result": "{\"defocus_nm\": -1.7094426661394135}",
+     "export_hash": "8defd20030b5f20404b81e2fee58fd099e994ba6848d8da12d9fce4ccb3f44f2"
+    },
+    {
+     "miss": 0.025,
+     "seed": 2,
+     "passed": true,
+     "seconds": 10.1,
+     "error": "",
+     "result": "{\"defocus_nm\": 1.238481338735954}",
+     "export_hash": "8defd20030b5f20404b81e2fee58fd099e994ba6848d8da12d9fce4ccb3f44f2"
+    },
+    {
+     "miss": 0.03,
+     "seed": 3,
+     "passed": true,
+     "seconds": 9.5,
+     "error": "",
+     "result": "{\"defocus_nm\": -1.4906117101723777}",
+     "export_hash": "8defd20030b5f20404b81e2fee58fd099e994ba6848d8da12d9fce4ccb3f44f2"
+    },
+    {
+     "miss": 0.139,
+     "seed": 4,
+     "passed": true,
+     "seconds": 9.4,
+     "error": "",
+     "result": "{\"defocus_nm\": -6.935589784499849}",
+     "export_hash": "8defd20030b5f20404b81e2fee58fd099e994ba6848d8da12d9fce4ccb3f44f2"
+    },
+    {
+     "miss": 0.065,
+     "seed": 5,
+     "passed": true,
+     "seconds": 9.8,
+     "error": "",
+     "result": "{\"defocus_nm\": -3.2631923562484286}",
+     "export_hash": "8defd20030b5f20404b81e2fee58fd099e994ba6848d8da12d9fce4ccb3f44f2"
+    }
+   ],
+   "twin_seconds": 60.0
+  }
+ ],
+ "totals": {
+  "candidates": 1,
+  "model_calls": 7,
+  "tokens_read": 56133,
+  "tokens_written": 5221,
+  "author_seconds": 120.3,
+  "twin_seconds": 122.0
+ },
+ "holdout_twin_seconds": 62.0,
+ "setup": {
+  "run_id": "20261217-215254",
+  "started": "2026-12-17T21:52:54-0500",
+  "model": "gemma4:31b",
+  "url": "http://127.0.0.1:11434",
+  "api": "Ollama, local",
+  "context_tokens": 32768,
+  "turns_per_candidate": 30,
+  "scorer": "python -m mlm3.skills (MLM3_Challenges)",
+  "challenges": "outputs/mlm3-e87da64",
+  "fresh_twin_per_evaluation": false,
+  "attempts": 8,
+  "development_seeds": "1-5",
+  "holdout_seeds": "101-105",
+  "command": "benchmarks/factory.py outputs/mlm3-e87da64 --tasks tem_autofocus eucentric_height center_c2_aperture find_particles raster_count --db outputs/factory_all.db --port 7591 --from-scratch --only-roles-and-steps --out outputs/factory_run2"
+ }
+}

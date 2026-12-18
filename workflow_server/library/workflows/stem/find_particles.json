@@ -74,8 +74,15 @@
   "place": {
    "step": "to_stage",
    "with": {
-    "tiles": "{[measure.found]}",
-    "centres": "{[[here.x_m + reg.dx_m, here.y_m + reg.dy_m]]}"
+    "tiles": [
+     "{measure.found}"
+    ],
+    "centres": [
+     [
+      "{here.x_m + reg.dx_m}",
+      "{here.y_m + reg.dy_m}"
+     ]
+    ]
    }
   },
   "pick": {

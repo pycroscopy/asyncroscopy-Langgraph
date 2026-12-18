@@ -1,7 +1,7 @@
 ## When to use
 To set the stage height Z to the eucentric height when it is wrong by up to about 80 um. It moves the stage, not the lens, and leaves the objective focus at zero.
 
-Gemma 4 31B wired this workflow in the factory (`benchmarks/factory.py --from-scratch --only-roles-and-steps`) from the step-by-step brief in `benchmarks/requests_tasks.json`, with every workflow written by a person hidden from it. Candidate 5 passed development seeds 1-5 and holdout seeds 101-105 on the EDMORE twin; nobody edited the graph.
+Gemma 4 31B wired this workflow in the factory (`benchmarks/factory.py --from-scratch --only-roles-and-steps`) from the step-by-step brief in `benchmarks/requests_tasks.json`, with every other workflow hidden from it. Its first candidate passed development seeds 1-5 and holdout seeds 101-105 on the EDMORE twin; nobody edited the graph. The log is in `benchmarks/logs/factory/20261217-215254`.
 
 ## How it works
 With the objective focus at zero, a specimen that is too high or too low is out of focus by its height error. At 46000x the workflow measures that defocus from the picture shift between opposite beam tilts at focus -10 um and +10 um (`image_shift`, then `tilt_focus`), and moves the stage Z by minus the defocus. The first pass tilts by 1 mrad, because a large height error makes large shifts; the next three tilt by 3 mrad for precision.

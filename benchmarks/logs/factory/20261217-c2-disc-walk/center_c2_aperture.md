@@ -11,9 +11,9 @@ Run `20261217-c2-disc-walk`, model `gemma-4-31b-it` (Google AI Studio).
 
 | # | Candidate | LLM calls | Tokens read | Tokens written | Tool calls | Model s | Twin s | Development | Why it failed |
 |---|---|---|---|---|---|---|---|---|---|
-| 1 | `factory_center_c2_aperture_v1` | 7 | 47,918 | 4,102 | 7 | 2085 | – | – | not scored |
-| 2 | `factory_center_c2_aperture_v2` | 7 | 63,851 | 11,014 | 7 | 2070.4 | – | – | not scored |
-| 3 | `factory_center_c2_aperture_v3` | 6 | 48,657 | 2,800 | 6 | 1962.7 | – | – | not scored |
+| 1 | `factory_center_c2_aperture_v1` | 7 | 47,918 | 4,102 | 7 | 2085 | – | – | no workflow was saved, so nothing was scored |
+| 2 | `factory_center_c2_aperture_v2` | 7 | 63,851 | 11,014 | 7 | 2070.4 | – | – | no workflow was saved, so nothing was scored |
+| 3 | `factory_center_c2_aperture_v3` | 6 | 48,657 | 2,800 | 6 | 1962.7 | – | – | no workflow was saved, so nothing was scored |
 | 4 | `factory_center_c2_aperture_v4` | 5 | 57,108 | 4,348 | 13 | 1484.5 | 74.4 | 0/5 | seed 1: RuntimeError("factory_center_c2_aperture_v4 failed: node solve: could not convert string to float: '[{disc_low.x - disc_high.x}, {disc_low.y - disc_high.y}]'"); seed 2: RuntimeError("factory_center_c2_aperture_v4 failed: node solve: could not convert string to float: '[{disc_low.x - disc_high.x}, {disc_low.y - disc_high.y}]'"); seed 3: RuntimeError("factory_center_c2_aperture_v4 failed: node solve: could not convert string to float: '[{disc_low.x - disc_high.x}, {disc_low.y - disc_high.y}]'"); seed 4: RuntimeError("factory_center_c2_aperture_v4 failed: node solve: could not convert string to float: '[{disc_low.x - disc_high.x}, {disc_low.y - disc_high.y}]'"); seed 5: RuntimeError("factory_center_c2_aperture_v4 failed: node solve: could not convert string to float: '[{disc_low.x - disc_high.x}, {disc_low.y - disc_high.y}]'") |
 | 5 | `factory_center_c2_aperture_v5` | 6 | 76,297 | 11,055 | 6 | 1514 | 149.3 | 5/5 | passed every seed |
 

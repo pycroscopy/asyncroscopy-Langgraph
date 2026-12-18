@@ -11,7 +11,7 @@ Run `20261217-c2-disc-walk`, model `gemma-4-31b-it` (Google AI Studio).
 
 | # | Candidate | LLM calls | Tokens read | Tokens written | Tool calls | Model s | Twin s | Development | Why it failed |
 |---|---|---|---|---|---|---|---|---|---|
-| 1 | `factory_raster_count_v1` | 4 | 15,422 | 519 | 4 | 1567.1 | – | – | not scored |
+| 1 | `factory_raster_count_v1` | 4 | 15,422 | 519 | 4 | 1567.1 | – | – | no workflow was saved, so nothing was scored |
 | 2 | `factory_raster_count_v2` | 8 | 61,187 | 2,653 | 7 | 1582.8 | 92.3 | 5/5 | passed every seed |
 
 ## Holdout, scored once on the frozen file

@@ -11,10 +11,10 @@ Run `20261217-c2-disc-walk`, model `gemma-4-31b-it` (Google AI Studio).
 
 | # | Candidate | LLM calls | Tokens read | Tokens written | Tool calls | Model s | Twin s | Development | Why it failed |
 |---|---|---|---|---|---|---|---|---|---|
-| 1 | `factory_eucentric_height_v1` | 2 | 5,875 | 1,347 | 2 | 1388.4 | – | – | not scored |
-| 2 | `factory_eucentric_height_v2` | 1 | 2,092 | 43 | 1 | 3774.1 | – | – | not scored |
-| 3 | `factory_eucentric_height_v3` | 2 | 6,314 | 279 | 2 | 1773.2 | – | – | not scored |
-| 4 | `factory_eucentric_height_v4` | 3 | 11,760 | 1,410 | 3 | 2599 | – | – | not scored |
+| 1 | `factory_eucentric_height_v1` | 2 | 5,875 | 1,347 | 2 | 1388.4 | – | – | no workflow was saved, so nothing was scored |
+| 2 | `factory_eucentric_height_v2` | 1 | 2,092 | 43 | 1 | 3774.1 | – | – | no workflow was saved, so nothing was scored |
+| 3 | `factory_eucentric_height_v3` | 2 | 6,314 | 279 | 2 | 1773.2 | – | – | no workflow was saved, so nothing was scored |
+| 4 | `factory_eucentric_height_v4` | 3 | 11,760 | 1,410 | 3 | 2599 | – | – | no workflow was saved, so nothing was scored |
 | 5 | `factory_eucentric_height_v5` | 10 | 145,005 | 8,962 | 10 | 3958.5 | 107.1 | 5/5 | passed every seed |
 
 ## Holdout, scored once on the frozen file

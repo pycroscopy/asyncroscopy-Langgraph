@@ -1,0 +1,198 @@
+{
+ "task": "center_c2_aperture",
+ "attempt": 2,
+ "name": "factory_center_c2_aperture_v2",
+ "problems": [],
+ "development": [
+  {
+   "miss": 0.254,
+   "seed": 1,
+   "passed": true,
+   "seconds": 20.9,
+   "error": "",
+   "result": "{\"start\": 0.34131281919078904, \"end\": 0.002538084455399592}",
+   "export_hash": "8b49325b9d603864148fac64b1d1afbaa366188ce2b7fb9d0278dd8c96bdd00a"
+  },
+  {
+   "miss": 0.211,
+   "seed": 2,
+   "passed": true,
+   "seconds": 21.3,
+   "error": "",
+   "result": "{\"start\": 0.28561809270875527, \"end\": 0.002106125388722636}",
+   "export_hash": "8b49325b9d603864148fac64b1d1afbaa366188ce2b7fb9d0278dd8c96bdd00a"
+  },
+  {
+   "miss": 0.209,
+   "seed": 3,
+   "passed": true,
+   "seconds": 21.7,
+   "error": "",
+   "result": "{\"start\": 0.3249242043029517, \"end\": 0.002094219238178367}",
+   "export_hash": "8b49325b9d603864148fac64b1d1afbaa366188ce2b7fb9d0278dd8c96bdd00a"
+  },
+  {
+   "miss": 0.017,
+   "seed": 4,
+   "passed": true,
+   "seconds": 21.4,
+   "error": "",
+   "result": "{\"start\": 0.270983617210295, \"end\": 0.00016939857889821232}",
+   "export_hash": "8b49325b9d603864148fac64b1d1afbaa366188ce2b7fb9d0278dd8c96bdd00a"
+  },
+  {
+   "miss": 0.263,
+   "seed": 5,
+   "passed": true,
+   "seconds": 21.7,
+   "error": "",
+   "result": "{\"start\": 0.27054549236316233, \"end\": 0.0026265935999022854}",
+   "export_hash": "8b49325b9d603864148fac64b1d1afbaa366188ce2b7fb9d0278dd8c96bdd00a"
+  }
+ ],
+ "frozen": "8b49325b9d603864148fac64b1d1afbaa366188ce2b7fb9d0278dd8c96bdd00a",
+ "holdout": [
+  {
+   "miss": 0.353,
+   "seed": 101,
+   "passed": true,
+   "seconds": 21.6,
+   "error": "",
+   "result": "{\"start\": 0.3443399111717008, \"end\": 0.00352778665798559}",
+   "export_hash": "8b49325b9d603864148fac64b1d1afbaa366188ce2b7fb9d0278dd8c96bdd00a"
+  },
+  {
+   "miss": 0.026,
+   "seed": 102,
+   "passed": true,
+   "seconds": 21.6,
+   "error": "",
+   "result": "{\"start\": 0.3938776316633448, \"end\": 0.00026115352521202076}",
+   "export_hash": "8b49325b9d603864148fac64b1d1afbaa366188ce2b7fb9d0278dd8c96bdd00a"
+  },
+  {
+   "miss": 0.003,
+   "seed": 103,
+   "passed": true,
+   "seconds": 21.7,
+   "error": "",
+   "result": "{\"start\": 0.2506917457398959, \"end\": 3.465470535023382e-05}",
+   "export_hash": "8b49325b9d603864148fac64b1d1afbaa366188ce2b7fb9d0278dd8c96bdd00a"
+  },
+  {
+   "miss": 0.155,
+   "seed": 104,
+   "passed": true,
+   "seconds": 21.3,
+   "error": "",
+   "result": "{\"start\": 0.38829193304758514, \"end\": 0.001554543213967358}",
+   "export_hash": "8b49325b9d603864148fac64b1d1afbaa366188ce2b7fb9d0278dd8c96bdd00a"
+  },
+  {
+   "miss": 1.195,
+   "seed": 105,
+   "passed": false,
+   "seconds": 21.7,
+   "error": "",
+   "result": "{\"start\": 0.43664952520979566, \"end\": 0.011951772087623765}",
+   "export_hash": "8b49325b9d603864148fac64b1d1afbaa366188ce2b7fb9d0278dd8c96bdd00a"
+  }
+ ],
+ "status": "holdout_failed",
+ "history": [
+  {
+   "attempt": 1,
+   "name": "factory_center_c2_aperture_v1",
+   "seconds": 132.0,
+   "tool_calls": 15,
+   "model_calls": 6,
+   "tokens_read": 69833,
+   "tokens_written": 7139,
+   "summary": ""
+  },
+  {
+   "attempt": 2,
+   "name": "factory_center_c2_aperture_v2",
+   "seconds": 368.8,
+   "tool_calls": 31,
+   "model_calls": 23,
+   "tokens_read": 464482,
+   "tokens_written": 15910,
+   "summary": "I have created the workflow `factory_center_c2_aperture_v2` to centre the C2 condenser aperture.\n\nThe workflow performs the following steps:\n1.  **Crossover Detection**: It sweeps the C2 lens intensity to find the crossover point (where the illuminated disc area is smallest).\n2.  **Measuring Intensities**: It calculates two measuring intensities, one below and one above the crossover.\n3.  **Beam Walk Measurement**: It measures the beam walk (the difference in disc centres) at these two intensities.\n4.  **Iterative Centring**: It moves the aperture to three initial positions (start, start + 3 $",
+   "validation_problems": [],
+   "development": [
+    {
+     "miss": 0.254,
+     "seed": 1,
+     "passed": true,
+     "seconds": 20.9,
+     "error": "",
+     "result": "{\"start\": 0.34131281919078904, \"end\": 0.002538084455399592}",
+     "export_hash": "8b49325b9d603864148fac64b1d1afbaa366188ce2b7fb9d0278dd8c96bdd00a"
+    },
+    {
+     "miss": 0.211,
+     "seed": 2,
+     "passed": true,
+     "seconds": 21.3,
+     "error": "",
+     "result": "{\"start\": 0.28561809270875527, \"end\": 0.002106125388722636}",
+     "export_hash": "8b49325b9d603864148fac64b1d1afbaa366188ce2b7fb9d0278dd8c96bdd00a"
+    },
+    {
+     "miss": 0.209,
+     "seed": 3,
+     "passed": true,
+     "seconds": 21.7,
+     "error": "",
+     "result": "{\"start\": 0.3249242043029517, \"end\": 0.002094219238178367}",
+     "export_hash": "8b49325b9d603864148fac64b1d1afbaa366188ce2b7fb9d0278dd8c96bdd00a"
+    },
+    {
+     "miss": 0.017,
+     "seed": 4,
+     "passed": true,
+     "seconds": 21.4,
+     "error": "",
+     "result": "{\"start\": 0.270983617210295, \"end\": 0.00016939857889821232}",
+     "export_hash": "8b49325b9d603864148fac64b1d1afbaa366188ce2b7fb9d0278dd8c96bdd00a"
+    },
+    {
+     "miss": 0.263,
+     "seed": 5,
+     "passed": true,
+     "seconds": 21.7,
+     "error": "",
+     "result": "{\"start\": 0.27054549236316233, \"end\": 0.0026265935999022854}",
+     "export_hash": "8b49325b9d603864148fac64b1d1afbaa366188ce2b7fb9d0278dd8c96bdd00a"
+    }
+   ],
+   "twin_seconds": 110.8
+  }
+ ],
+ "totals": {
+  "candidates": 2,
+  "model_calls": 29,
+  "tokens_read": 534315,
+  "tokens_written": 23049,
+  "author_seconds": 500.8,
+  "twin_seconds": 222.5
+ },
+ "holdout_twin_seconds": 111.7,
+ "setup": {
+  "run_id": "20261217-215254",
+  "started": "2026-12-17T21:52:54-0500",
+  "model": "gemma4:31b",
+  "url": "http://127.0.0.1:11434",
+  "api": "Ollama, local",
+  "context_tokens": 32768,
+  "turns_per_candidate": 30,
+  "scorer": "python -m mlm3.skills (MLM3_Challenges)",
+  "challenges": "outputs/mlm3-e87da64",
+  "fresh_twin_per_evaluation": false,
+  "attempts": 8,
+  "development_seeds": "1-5",
+  "holdout_seeds": "101-105",
+  "command": "benchmarks/factory.py outputs/mlm3-e87da64 --tasks tem_autofocus eucentric_height center_c2_aperture find_particles raster_count --db outputs/factory_all.db --port 7591 --from-scratch --only-roles-and-steps --out outputs/factory_run2"
+ }
+}

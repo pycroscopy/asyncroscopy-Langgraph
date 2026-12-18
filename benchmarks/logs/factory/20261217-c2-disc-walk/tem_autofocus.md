@@ -11,10 +11,10 @@ Run `20261217-c2-disc-walk`, model `gemma-4-31b-it` (Google AI Studio).
 
 | # | Candidate | LLM calls | Tokens read | Tokens written | Tool calls | Model s | Twin s | Development | Why it failed |
 |---|---|---|---|---|---|---|---|---|---|
-| 1 | `factory_tem_autofocus_v1` | 2 | 5,597 | 60 | 2 | 1467.3 | – | – | not scored |
-| 2 | `factory_tem_autofocus_v2` | 1 | 2,104 | 40 | 1 | 4342.5 | – | – | not scored |
-| 3 | `factory_tem_autofocus_v3` | 3 | 10,986 | 423 | 3 | 1795 | – | – | not scored |
-| 4 | `factory_tem_autofocus_v4` | 3 | 11,409 | 461 | 3 | 1659.8 | – | – | not scored |
+| 1 | `factory_tem_autofocus_v1` | 2 | 5,597 | 60 | 2 | 1467.3 | – | – | no workflow was saved, so nothing was scored |
+| 2 | `factory_tem_autofocus_v2` | 1 | 2,104 | 40 | 1 | 4342.5 | – | – | no workflow was saved, so nothing was scored |
+| 3 | `factory_tem_autofocus_v3` | 3 | 10,986 | 423 | 3 | 1795 | – | – | no workflow was saved, so nothing was scored |
+| 4 | `factory_tem_autofocus_v4` | 3 | 11,409 | 461 | 3 | 1659.8 | – | – | no workflow was saved, so nothing was scored |
 | 5 | `factory_tem_autofocus_v5` | 6 | 54,448 | 5,203 | 5 | 1043.9 | 88.5 | 5/5 | passed every seed |
 
 ## Holdout, scored once on the frozen file

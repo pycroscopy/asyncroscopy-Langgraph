@@ -1,116 +1,265 @@
 {
-  "name": "raster_count",
-  "description": "Counts particles in a 2x2um rectangle.",
-  "nodes": {
-    "fov": {
-      "with": {
-        "value": "{max(inputs.width_m, inputs.height_m) * 1.04 + 9e-8}"
-      },
-      "step": "calculate"
-    },
-    "move": {
-      "with": {
-        "x_m": "{inputs.x_m}",
-        "y_m": "{inputs.y_m}"
-      },
-      "act": "stage.move"
-    },
-    "blank": {
-      "act": "beam.blank",
-      "with": {
-        "blanked": false
-      }
-    },
-    "pos": {
-      "read": "stage.move"
-    },
-    "parts": {
-      "with": {
-        "image": "{scan.image}",
-        "largest_m": 3e-08,
-        "pixel_m": "{scan.pixel_m}",
-        "smallest_m": 3e-09
-      },
-      "step": "size_particles"
-    },
-    "inside": {
-      "with": {
-        "ranges": {
-          "x_m": [
-            "{inputs.x_m - pos.x_m - inputs.width_m / 2}",
-            "{inputs.x_m - pos.x_m + inputs.width_m / 2}"
-          ],
-          "y_m": [
-            "{inputs.y_m - pos.y_m - inputs.height_m / 2}",
-            "{inputs.y_m - pos.y_m + inputs.height_m / 2}"
-          ]
-        },
-        "found": "{parts.found}"
-      },
-      "step": "keep"
-    },
-    "scan": {
-      "act": "acquire.scan",
-      "with": {
-        "size": 2048,
-        "fov_m": "{fov.value}",
-        "dwell_s": 2e-06
-      }
-    }
+ "name": "raster_count",
+ "description": "Counts particles in a rectangle of the specimen about 2 by 2 micrometres, using four overlapping STEM scans to ensure each particle is counted once.",
+ "inputs": {
+  "x_m": {
+   "type": "number",
+   "unit": "m",
+   "doc": "centre of the rectangle in stage coordinates"
   },
-  "edges": [
-    [
-      "start",
-      "blank"
-    ],
-    [
-      "blank",
-      "move"
-    ],
-    [
-      "move",
-      "pos"
-    ],
-    [
-      "pos",
-      "fov"
-    ],
-    [
-      "fov",
-      "scan"
-    ],
-    [
-      "scan",
-      "parts"
-    ],
-    [
-      "parts",
-      "inside"
-    ],
-    [
-      "inside",
-      "end"
-    ]
-  ],
-  "inputs": {
-    "width_m": {
-      "type": "number"
-    },
-    "height_m": {
-      "type": "number"
-    },
-    "x_m": {
-      "type": "number"
-    },
-    "y_m": {
-      "type": "number"
-    }
+  "y_m": {
+   "type": "number",
+   "unit": "m",
+   "doc": "centre of the rectangle in stage coordinates"
   },
-  "restore": [
-    "optics.fov",
-    "beam.blank"
-  ],
-  "outputs": {
-    "count": "{inside.count}"
+  "width_m": {
+   "type": "number",
+   "unit": "m",
+   "doc": "width of the rectangle"
+  },
+  "height_m": {
+   "type": "number",
+   "unit": "m",
+   "doc": "height of the rectangle"
   }
+ },
+ "nodes": {
+  "unblank": {
+   "act": "beam.blank",
+   "with": {
+    "blanked": false
+   }
+  },
+  "fov": {
+   "step": "calculate",
+   "with": {
+    "value": "{max(inputs.width_m, inputs.height_m) * 0.55 + 9e-8}"
+   }
+  },
+  "move1": {
+   "act": "stage.move",
+   "with": {
+    "x_m": "{inputs.x_m - inputs.width_m / 4}",
+    "y_m": "{inputs.y_m - inputs.height_m / 4}"
+   }
+  },
+  "here1": {
+   "read": "stage.move"
+  },
+  "scan1": {
+   "act": "acquire.scan",
+   "with": {
+    "size": 1024,
+    "dwell_s": 2e-06,
+    "fov_m": "{fov.value}"
+   }
+  },
+  "parts1": {
+   "step": "size_particles",
+   "with": {
+    "image": "{scan1.image}",
+    "pixel_m": "{scan1.pixel_m}",
+    "smallest_m": 3e-09,
+    "largest_m": 3e-08
+   }
+  },
+  "move2": {
+   "act": "stage.move",
+   "with": {
+    "x_m": "{inputs.x_m + inputs.width_m / 4}",
+    "y_m": "{inputs.y_m - inputs.height_m / 4}"
+   }
+  },
+  "here2": {
+   "read": "stage.move"
+  },
+  "scan2": {
+   "act": "acquire.scan",
+   "with": {
+    "size": 1024,
+    "dwell_s": 2e-06,
+    "fov_m": "{fov.value}"
+   }
+  },
+  "parts2": {
+   "step": "size_particles",
+   "with": {
+    "image": "{scan2.image}",
+    "pixel_m": "{scan2.pixel_m}",
+    "smallest_m": 3e-09,
+    "largest_m": 3e-08
+   }
+  },
+  "move3": {
+   "act": "stage.move",
+   "with": {
+    "x_m": "{inputs.x_m + inputs.width_m / 4}",
+    "y_m": "{inputs.y_m + inputs.height_m / 4}"
+   }
+  },
+  "here3": {
+   "read": "stage.move"
+  },
+  "scan3": {
+   "act": "acquire.scan",
+   "with": {
+    "size": 1024,
+    "dwell_s": 2e-06,
+    "fov_m": "{fov.value}"
+   }
+  },
+  "parts3": {
+   "step": "size_particles",
+   "with": {
+    "image": "{scan3.image}",
+    "pixel_m": "{scan3.pixel_m}",
+    "smallest_m": 3e-09,
+    "largest_m": 3e-08
+   }
+  },
+  "move4": {
+   "act": "stage.move",
+   "with": {
+    "x_m": "{inputs.x_m - inputs.width_m / 4}",
+    "y_m": "{inputs.y_m + inputs.height_m / 4}"
+   }
+  },
+  "here4": {
+   "read": "stage.move"
+  },
+  "scan4": {
+   "act": "acquire.scan",
+   "with": {
+    "size": 1024,
+    "dwell_s": 2e-06,
+    "fov_m": "{fov.value}"
+   }
+  },
+  "parts4": {
+   "step": "size_particles",
+   "with": {
+    "image": "{scan4.image}",
+    "pixel_m": "{scan4.pixel_m}",
+    "smallest_m": 3e-09,
+    "largest_m": 3e-08
+   }
+  },
+  "stitch": {
+   "step": "to_stage",
+   "with": {
+    "tiles": "{[parts1.found, parts2.found, parts3.found, parts4.found]}",
+    "centres": "{[[here1.x_m, here1.y_m], [here2.x_m, here2.y_m], [here3.x_m, here3.y_m], [here4.x_m, here4.y_m]]}",
+    "merge_m": 4e-09
+   }
+  },
+  "inside": {
+   "step": "keep",
+   "with": {
+    "found": "{stitch.found}",
+    "ranges": {
+     "stage_x_m": [
+      "{inputs.x_m - inputs.width_m / 2}",
+      "{inputs.x_m + inputs.width_m / 2}"
+     ],
+     "stage_y_m": [
+      "{inputs.y_m - inputs.height_m / 2}",
+      "{inputs.y_m + inputs.height_m / 2}"
+     ]
+    }
+   }
+  }
+ },
+ "edges": [
+  [
+   "start",
+   "unblank"
+  ],
+  [
+   "unblank",
+   "fov"
+  ],
+  [
+   "fov",
+   "move1"
+  ],
+  [
+   "move1",
+   "here1"
+  ],
+  [
+   "here1",
+   "scan1"
+  ],
+  [
+   "scan1",
+   "parts1"
+  ],
+  [
+   "parts1",
+   "move2"
+  ],
+  [
+   "move2",
+   "here2"
+  ],
+  [
+   "here2",
+   "scan2"
+  ],
+  [
+   "scan2",
+   "parts2"
+  ],
+  [
+   "parts2",
+   "move3"
+  ],
+  [
+   "move3",
+   "here3"
+  ],
+  [
+   "here3",
+   "scan3"
+  ],
+  [
+   "scan3",
+   "parts3"
+  ],
+  [
+   "parts3",
+   "move4"
+  ],
+  [
+   "move4",
+   "here4"
+  ],
+  [
+   "here4",
+   "scan4"
+  ],
+  [
+   "scan4",
+   "parts4"
+  ],
+  [
+   "parts4",
+   "stitch"
+  ],
+  [
+   "stitch",
+   "inside"
+  ],
+  [
+   "inside",
+   "end"
+  ]
+ ],
+ "outputs": {
+  "count": "{inside.count}"
+ },
+ "restore": [
+  "optics.fov",
+  "beam.blank"
+ ]
 }

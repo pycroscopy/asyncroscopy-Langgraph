@@ -130,6 +130,14 @@ class Factory:
             "tool_calls": len(talk["calls"]),
             **talk.get("usage", {}),
             "summary": talk["report"][:600],
+            "last_refusal": next(
+                (
+                    c["reply"][:400]
+                    for c in reversed(talk["calls"])
+                    if not c["reply"].startswith('{"ok":true')
+                ),
+                "",
+            ),
         }
         self.log.event(state["task"], "author", prompt=text, **entry)
         return {"attempt": attempt, "name": name, "history": [*state["history"], entry]}
@@ -137,7 +145,9 @@ class Factory:
     def set_up(self, task: Task) -> None:
         """Put the twin in the scorer's start for the first development seed, so the model tries its draft on the task itself."""
         code = "import sys; from mlm3 import skills; skills.prepare(skills.connect(int(sys.argv[1])), sys.argv[2], int(sys.argv[3]))"
-        done = self.challenge("-c", code, str(self.options.port), str(task), str(self.development_seeds.start))
+        done = self.challenge(
+            "-c", code, str(self.options.port), str(task), str(self.development_seeds.start)
+        )
         if done.returncode:
             raise RuntimeError(f"the scorer could not set up the twin: {done.stderr[-600:]}")
 
@@ -161,10 +171,15 @@ class Factory:
         library = Drafts.beside(Library(self.options.db))
         try:
             if not library.latest(state["name"]):
-                return {"problems": [f"no workflow named {state['name']} was saved"]}
-            problems = library.workflow(state["name"]).problems()
-            if not problems:
-                assemble(state["task"], library, state["name"])
+                refusal = state["history"][-1].get("last_refusal")
+                problems = [
+                    f"no workflow named {state['name']} was saved"
+                    + (f"; the last refusal was: {refusal}" if refusal else "")
+                ]
+            else:
+                problems = library.workflow(state["name"]).problems()
+                if not problems:
+                    assemble(state["task"], library, state["name"])
         except ValueError as problem:
             problems = [str(problem)]
         finally:

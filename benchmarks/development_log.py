@@ -86,7 +86,7 @@ def why_failed(task: str, entry: Record) -> str:
         return "infrastructure: " + str(entry["infrastructure_error"])[:400]
     cases = entry.get("development") or []
     if not cases:
-        return "not scored"
+        return "no workflow was saved, so nothing was scored"
     reasons = []
     for case in cases:
         if case.get("passed"):

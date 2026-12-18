@@ -1,40 +1,48 @@
-# Skill factory for challenge 3.13
+# Skill factory for MLM3 challenge 3.13
 
-A model writes all five skills. It wires a workflow from instrument roles (`stage.move`, `acquire.scan`) and tested steps (`image_shift`, `size_particles`), and the factory exports the workflow as one plain Python file. The files use no LLM, no network and no `twin.*` call.
+This is our entry for [MLM3 challenge 3.13](https://github.com/christophys/MLM3_Challenges/tree/main/skill_factory). A language model writes each skill as a workflow, a small graph of instrument roles such as `stage.move` and `acquire.scan` and of tested steps such as `image_shift` and `size_particles`. The factory then exports the workflow as one plain Python file. The files in [`skills/`](../skills/) need only AutoScript, numpy, scipy and scikit-image, and they use no LLM, no network and no `twin.*` call.
 
-| Hand-in | Where |
-|---|---|
-| Skills | `skills/` |
-| Factory loop | `benchmarks/factory.py` |
-| Prompts | `benchmarks/requests_tasks.json`, `rules` in `workflow_server/authoring/model_writes_workflows.py`, the guide `workflow_server/authoring/guides/write_a_workflow.md` |
-| LLM | Gemma 4 31B, through Google AI Studio (`gemma-4-31b-it`) for four skills and on our own GPU with Ollama (`gemma4:31b`) for find_particles |
-| Logs of each run | `benchmarks/logs/factory/`, with one summary table per run |
+## What we hand in
 
-## How it works
+- The skills are in [`skills/`](../skills/), one file per task.
+- The factory loop is [`factory.py`](factory.py). Its prompts are the task requests in [`requests_tasks.json`](requests_tasks.json), the rules in [`model_writes_workflows.py`](../workflow_server/authoring/model_writes_workflows.py) and the guide [`write_a_workflow.md`](../workflow_server/authoring/guides/write_a_workflow.md).
+- The model is Gemma 4 31B. Four skills come from `gemma4:31b` on our own GPU (Ollama 0.32.11, Q4_K_M, digest `6316f0629137`). `center_c2_aperture` comes from `gemma-4-31b-it` through the Google AI Studio API.
+- The log of every development run is in [`logs/factory/`](logs/factory/). Each run has a summary table and one page per task that lists every attempt and why it failed.
 
-1. **Draft.** The model gets the request, searches the roles and steps, and saves a draft. Every workflow that we already had is hidden from it. A checker refuses a graph that cannot run and says what is wrong.
-2. **Run.** The model tries its draft on the twin. Then the organisers' scorer runs the exported file on seeds 1 to 5.
-3. **Repair.** The result of each seed goes back to the model, with its best draft so far. It can write at most 8 drafts.
-4. **Stop.** When all five seeds pass, the file is frozen and scored once on seeds 101 to 105. Nobody edits a draft.
+## How the factory works
+
+The model receives the request for a task and searches the roles and steps. Every workflow that already exists is hidden from it. It saves a draft, and a checker refuses a graph that cannot run and says what is wrong. The model then runs its draft on the twin, which the organisers' `prepare` has put in the start of a development seed.
+
+The organisers' scorer runs the exported file on seeds 1 to 5. The result of each seed goes back to the model with its best draft so far, and it can write at most 8 drafts. When all five seeds pass, the file is frozen and scored once on seeds 101 to 105. Nobody edits a draft.
+
+```bash
+uv run python benchmarks/factory.py ../MLM3_Challenges --tasks raster_count --db outputs/factory.db --from-scratch --only-roles-and-steps
+```
 
 ## Results
 
-| Task | Drafts | LLM calls | Tokens in / out | Twin time | Holdout | Passed, seeds 100-104 | Mean time |
-|---|---|---|---|---|---|---|---|
-| tem_autofocus | 5 | 15 | 85k / 6k | 179 s | 5 of 5 | 5 of 5 | 10.4 s |
-| eucentric_height | 5 | 18 | 171k / 12k | 213 s | 5 of 5 | 5 of 5 | 14.4 s |
-| center_c2_aperture | 5 | 31 | 294k / 33k | 289 s | 5 of 5 | 5 of 5 | 19.6 s |
-| find_particles | 1 | 6 | 60k / 4k | 182 s | 5 of 5 | 5 of 5 | 16.0 s |
-| raster_count | 2 | 12 | 77k / 3k | 968 s | 5 of 5 | 5 of 5 | 15.4 s |
+| Task | Drafts | LLM calls | Tokens in / out | Twin time | Holdout | Seeds 100-104 | Seeds 200-209 | Mean time |
+|---|---|---|---|---|---|---|---|---|
+| tem_autofocus | 1 | 7 | 56k / 5k | 122 s | 5 of 5 | 5 of 5 | 10 of 10 | 10.1 s |
+| eucentric_height | 1 | 7 | 63k / 6k | 153 s | 5 of 5 | 5 of 5 | 10 of 10 | 13.9 s |
+| center_c2_aperture | 5 | 31 | 294k / 33k | 289 s | 5 of 5 | 5 of 5 | 10 of 10 | 21.8 s |
+| find_particles | 1 | 6 | 42k / 3k | 183 s | 5 of 5 | 5 of 5 | 10 of 10 | 17.8 s |
+| raster_count | 1 | 7 | 55k / 5k | 181 s | 5 of 5 | 5 of 5 | 10 of 10 | 17.3 s |
 
-**The score is 0.952 on seeds 100 to 104**, with 25 of 25 runs passed (scorer: MLM3_Challenges `e87da64`). find_particles also passed 10 of 10 on seeds 200 to 209, which no earlier run had used. These runs used EDMORE `4d8f5d6`, with the exact stage moves that the scorer sets for find_particles and raster_count.
+The score is 0.949 on seeds 100 to 104 and 0.950 on seeds 200 to 209, with the scorer of MLM3_Challenges `e87da64` on EDMORE `4d8f5d6`. The factory saw none of these seeds.
+
+In an environment with only AutoScript, numpy, scipy and scikit-image, and with every connection but the twin's refused, the files passed 25 of 25 runs on seeds 100 to 104 (score 0.951).
+
+On other specimens ([`other_specimens.py`](other_specimens.py)) the three alignment skills passed 18 of 18 runs. The two particle skills passed 5 of 6 on `FeOx_core_shell` and 1 of 6 on `MgO_small_cubes`, so they do not yet work on faint cubes.
 
 ## What was hard
 
-- **The method.** The requests give the measurement method as numbered steps. Given only the goal, Gemma passed tem_autofocus and none of the other four. gpt-4.1-mini passed none of 124 trials from an empty library.
-- **Valid graphs.** Most failed drafts were refused by the checker or lost to a tool call that was not valid JSON.
-- **The hosted model.** Timeouts and busy replies from Google AI Studio cost four whole drafts. On our own GPU a draft took about a minute.
+The model needs the measurement method. Each request gives it as numbered steps, and the model does the wiring and the debugging. Given only the goal, Gemma passed `tem_autofocus` and none of the other four, and gpt-4.1-mini passed none of 124 trials from an empty library.
+
+`center_c2_aperture` is the hardest task. Two campaigns with the local model each froze a file that passed the five development seeds and then missed one holdout seed, with a misalignment of 0.012 against the limit of 0.01. The holdout stopped both, and we kept the earlier file, which passes 12 of 12 on seeds 101 to 112.
+
+Most failed drafts were refused by the checker, or lost to a tool call that was not valid JSON. The hosted model also timed out often enough to cost four whole drafts, while a draft on our own GPU takes one to two minutes.
 
 ## What the numbers show
 
-With the method in the request, a mid-sized open model needs 1 to 5 drafts per skill. The model did the wiring and the debugging, and people supplied the physics. The full trials are in `benchmarks/RESULTS.md`.
+With the method in the request, a mid-sized open model writes a working skill in one draft for four of the five tasks, with about 7 LLM calls and 2 to 3 minutes of twin time. Five development seeds are too few to trust a skill, and the holdout seeds caught what they missed. The skills hold on unseen seeds, and the particle skills hold only on specimens with contrast like the ones they were developed on. The earlier trials are in [`RESULTS.md`](RESULTS.md).

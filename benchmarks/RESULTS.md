@@ -2,6 +2,23 @@
 
 All runs used simulators. No real microscope was used.
 
+## 17 December, night: four skills written again on the current scorer
+
+Local Gemma 4 31B (`gemma4:31b`, Ollama) wrote `tem_autofocus`, `eucentric_height`, `find_particles` and `raster_count` again in one factory run, with the scorer of MLM3_Challenges `e87da64` on EDMORE `4d8f5d6`. Each passed development seeds 1 to 5 and holdout seeds 101 to 105 on its first draft. The log is in [`logs/factory/20261217-215254`](logs/factory/20261217-215254/). `raster_count` now covers the rectangle with four overlapping scans and joins them by stage position, as the task asks.
+
+`center_c2_aperture` stays as it was. Two local campaigns each passed development and missed one holdout seed (logs `20261217-215254` and `20261217-222436`). On seeds 101 to 112 the file we keep passed 12 of 12, and the new one passed 9 of 12.
+
+The old and the new skills ran side by side on fresh twins. Both scored 0.949 on seeds 100 to 104 and 0.950 on seeds 200 to 209, and every run passed. In a clean environment with only AutoScript, numpy, scipy and scikit-image, and with every connection but the twin's refused, the new files passed 25 of 25 runs on seeds 100 to 104, with a score of 0.951.
+
+`benchmarks/other_specimens.py` ran the new files on two other specimens, on seeds 100 to 102.
+
+| Specimen | tem_autofocus | eucentric_height | center_c2_aperture | find_particles | raster_count |
+|---|---|---|---|---|---|
+| FeOx_core_shell | 3 of 3 | 3 of 3 | 3 of 3 | 2 of 3 | 3 of 3 |
+| MgO_small_cubes | 3 of 3 | 3 of 3 | 3 of 3 | 0 of 3 | 1 of 3 |
+
+The `find_particles` failure on `FeOx_core_shell` is a seed with no particle of the asked size, where the skill reported one. On `MgO_small_cubes` it found 4 of about 200 cubes, and `raster_count` counted 40 where 16 were true. `size_particles` does not yet find faint cubes.
+
 ## 17 December, evening: find_particles written by the factory
 
 Gemma 4 31B (Ollama, local) wrote find_particles in `benchmarks/factory.py --from-scratch --only-roles-and-steps`. Its first draft passed development seeds 1 to 5 and holdout seeds 101 to 105, with F1 from 0.68 to 0.95 on the holdout. It used 6 LLM calls and 57 s of model time. The log is in `benchmarks/logs/factory/20261217-165912`.
