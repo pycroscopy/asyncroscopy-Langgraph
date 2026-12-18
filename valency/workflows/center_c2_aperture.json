@@ -1,0 +1,289 @@
+{
+  "name": "agent_center_c2_aperture",
+  "description": "Centre the C2 condenser aperture. Finds crossover with an intensity sweep, then measures the beam-disc walk between one intensity below and one above crossover (both approached from below to avoid C2 hysteresis) at three aperture positions, solves for the aperture position where the walk is zero, and refines it three more times. The C2 intensity is restored at the end; only the aperture position stays changed.",
+  "inputs": {},
+  "nodes": {
+    "place": {
+      "read": "aperture.c2"
+    },
+    "sweep": {
+      "step": "spread",
+      "with": {
+        "centre": 0.48,
+        "span": 0.16,
+        "count": 9
+      }
+    },
+    "set_i": {
+      "act": "optics.intensity",
+      "with": {
+        "intensity": "{sweep.values[visits.set_i]}"
+      }
+    },
+    "shot_i": {
+      "act": "acquire.image",
+      "with": {
+        "size": 512,
+        "exposure_s": 0.1
+      }
+    },
+    "size": {
+      "step": "disc_centre",
+      "with": {
+        "image": "{shot_i.image}"
+      },
+      "collect": true
+    },
+    "lowest": {
+      "step": "pick",
+      "with": {
+        "rows": "{size.all}",
+        "name": "area",
+        "kind": "lowest"
+      }
+    },
+    "crossover": {
+      "step": "calculate",
+      "with": {
+        "value": "{sweep.values[lowest.index]}"
+      }
+    },
+    "low": {
+      "step": "calculate",
+      "with": {
+        "value": "{crossover.value - 0.05}"
+      }
+    },
+    "high": {
+      "step": "calculate",
+      "with": {
+        "value": "{crossover.value + 0.05}"
+      }
+    },
+    "aim": {
+      "step": "calculate",
+      "with": {
+        "value": "{first([solve.x, solve.y], [place.x_m + [0, 3e-6, 0][visits.aim], place.y_m + [0, 0, 3e-6][visits.aim]])}"
+      },
+      "collect": true
+    },
+    "move_ap": {
+      "act": "aperture.c2",
+      "with": {
+        "x_m": "{aim.value[0]}",
+        "y_m": "{aim.value[1]}"
+      }
+    },
+    "pre_low": {
+      "act": "optics.intensity",
+      "with": {
+        "intensity": "{low.value - 0.03}"
+      }
+    },
+    "set_low": {
+      "act": "optics.intensity",
+      "with": {
+        "intensity": "{low.value}"
+      }
+    },
+    "shot_low": {
+      "act": "acquire.image",
+      "with": {
+        "size": 512,
+        "exposure_s": 0.1
+      }
+    },
+    "disc_low": {
+      "step": "disc_centre",
+      "with": {
+        "image": "{shot_low.image}"
+      }
+    },
+    "pre_high": {
+      "act": "optics.intensity",
+      "with": {
+        "intensity": "{low.value - 0.03}"
+      }
+    },
+    "set_high": {
+      "act": "optics.intensity",
+      "with": {
+        "intensity": "{high.value}"
+      }
+    },
+    "shot_high": {
+      "act": "acquire.image",
+      "with": {
+        "size": 512,
+        "exposure_s": 0.1
+      }
+    },
+    "disc_high": {
+      "step": "disc_centre",
+      "with": {
+        "image": "{shot_high.image}"
+      }
+    },
+    "walk": {
+      "step": "calculate",
+      "with": {
+        "value": "{[disc_low.x - disc_high.x, disc_low.y - disc_high.y]}"
+      },
+      "collect": true
+    },
+    "positions": {
+      "step": "column",
+      "with": {
+        "rows": "{aim.all}",
+        "name": "value"
+      }
+    },
+    "walks": {
+      "step": "column",
+      "with": {
+        "rows": "{walk.all}",
+        "name": "value"
+      }
+    },
+    "solve": {
+      "step": "zero_setting",
+      "with": {
+        "settings": "{positions.value}",
+        "measured": "{walks.value}"
+      }
+    },
+    "final_move": {
+      "act": "aperture.c2",
+      "with": {
+        "x_m": "{solve.x}",
+        "y_m": "{solve.y}"
+      }
+    }
+  },
+  "edges": [
+    [
+      "start",
+      "place"
+    ],
+    [
+      "place",
+      "sweep"
+    ],
+    [
+      "sweep",
+      "set_i"
+    ],
+    [
+      "set_i",
+      "shot_i"
+    ],
+    [
+      "shot_i",
+      "size"
+    ],
+    {
+      "from": "size",
+      "when": "visits.size < 9",
+      "to": "set_i",
+      "otherwise": "lowest",
+      "max_visits": 9
+    },
+    [
+      "lowest",
+      "crossover"
+    ],
+    [
+      "crossover",
+      "low"
+    ],
+    [
+      "low",
+      "high"
+    ],
+    [
+      "high",
+      "aim"
+    ],
+    [
+      "aim",
+      "move_ap"
+    ],
+    [
+      "move_ap",
+      "pre_low"
+    ],
+    [
+      "pre_low",
+      "set_low"
+    ],
+    [
+      "set_low",
+      "shot_low"
+    ],
+    [
+      "shot_low",
+      "disc_low"
+    ],
+    [
+      "disc_low",
+      "pre_high"
+    ],
+    [
+      "pre_high",
+      "set_high"
+    ],
+    [
+      "set_high",
+      "shot_high"
+    ],
+    [
+      "shot_high",
+      "disc_high"
+    ],
+    [
+      "disc_high",
+      "walk"
+    ],
+    {
+      "from": "walk",
+      "when": "visits.walk < 3",
+      "to": "aim",
+      "otherwise": "positions",
+      "max_visits": 6
+    },
+    [
+      "positions",
+      "walks"
+    ],
+    [
+      "walks",
+      "solve"
+    ],
+    {
+      "from": "solve",
+      "when": "visits.walk < 6",
+      "to": "aim",
+      "otherwise": "final_move",
+      "max_visits": 6
+    },
+    [
+      "final_move",
+      "end"
+    ]
+  ],
+  "outputs": {
+    "start_x_m": "{place.x_m}",
+    "start_y_m": "{place.y_m}",
+    "crossover": "{crossover.value}",
+    "final_x_m": "{solve.x}",
+    "final_y_m": "{solve.y}",
+    "last_move_m": "{solve.move}",
+    "response": "{solve.response}",
+    "evenness": "{solve.evenness}",
+    "misfit": "{solve.misfit}"
+  },
+  "restore": [
+    "optics.intensity"
+  ],
+  "max_seconds": 1800
+}

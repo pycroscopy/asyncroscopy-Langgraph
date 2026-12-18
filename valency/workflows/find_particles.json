@@ -1,0 +1,160 @@
+{
+  "name": "agent_find_particles",
+  "description": "Find particles within 3 um of the present stage position with equivalent diameter in [smallest_m, largest_m] and aspect ratio in [aspect_low, aspect_high]. Takes a TEM camera image, then a STEM scan covering the 6x6 um square, registers the scan centre to the camera image centre, and reports absolute stage positions.",
+  "inputs": {
+    "smallest_m": {
+      "type": "number",
+      "unit": "m",
+      "doc": "smallest equivalent diameter"
+    },
+    "largest_m": {
+      "type": "number",
+      "unit": "m",
+      "doc": "largest equivalent diameter"
+    },
+    "aspect_low": {
+      "type": "number",
+      "doc": "lowest aspect ratio (long axis over short axis)"
+    },
+    "aspect_high": {
+      "type": "number",
+      "doc": "highest aspect ratio"
+    }
+  },
+  "nodes": {
+    "unblank": {
+      "act": "beam.blank",
+      "with": {
+        "blanked": false
+      }
+    },
+    "here": {
+      "read": "stage.move"
+    },
+    "light": {
+      "act": "optics.intensity",
+      "with": {
+        "intensity": 0.6
+      }
+    },
+    "cam": {
+      "act": "acquire.image",
+      "with": {
+        "size": 1024,
+        "exposure_s": 0.8
+      }
+    },
+    "scan": {
+      "act": "acquire.scan",
+      "with": {
+        "size": 2048,
+        "dwell_s": 2e-06,
+        "fov_m": "{6e-6 + 3 * inputs.largest_m}"
+      }
+    },
+    "reg": {
+      "step": "register_images",
+      "with": {
+        "camera": "{cam.image}",
+        "camera_pixel_m": "{cam.pixel_m}",
+        "scan": "{scan.image}",
+        "scan_pixel_m": "{scan.pixel_m}"
+      }
+    },
+    "measure": {
+      "step": "size_particles",
+      "with": {
+        "image": "{scan.image}",
+        "pixel_m": "{scan.pixel_m}",
+        "smallest_m": "{inputs.smallest_m}",
+        "largest_m": "{inputs.largest_m}",
+        "least_aspect": "{max(1, inputs.aspect_low)}"
+      }
+    },
+    "place": {
+      "step": "to_stage",
+      "with": {
+        "tiles": [
+          "{measure.found}"
+        ],
+        "centres": [
+          [
+            "{here.x_m + reg.dx_m}",
+            "{here.y_m + reg.dy_m}"
+          ]
+        ]
+      }
+    },
+    "pick": {
+      "step": "keep",
+      "with": {
+        "found": "{place.found}",
+        "ranges": {
+          "aspect": [
+            "{inputs.aspect_low if inputs.aspect_low <= 1.6 else max(1.6, 0.55 * inputs.aspect_low)}",
+            "{inputs.aspect_high}"
+          ],
+          "stage_x_m": [
+            "{here.x_m - 3e-6}",
+            "{here.x_m + 3e-6}"
+          ],
+          "stage_y_m": [
+            "{here.y_m - 3e-6}",
+            "{here.y_m + 3e-6}"
+          ]
+        }
+      }
+    }
+  },
+  "edges": [
+    [
+      "start",
+      "unblank"
+    ],
+    [
+      "unblank",
+      "here"
+    ],
+    [
+      "here",
+      "light"
+    ],
+    [
+      "light",
+      "cam"
+    ],
+    [
+      "cam",
+      "scan"
+    ],
+    [
+      "scan",
+      "reg"
+    ],
+    [
+      "reg",
+      "measure"
+    ],
+    [
+      "measure",
+      "place"
+    ],
+    [
+      "place",
+      "pick"
+    ],
+    [
+      "pick",
+      "end"
+    ]
+  ],
+  "outputs": {
+    "found": "{pick.found}",
+    "count": "{pick.count}"
+  },
+  "restore": [
+    "optics.intensity",
+    "optics.fov",
+    "beam.blank"
+  ]
+}
